@@ -16,7 +16,7 @@ Config.load(plugin)
 Config.Rotations = 24
 
 local toolbar = plugin:CreateToolbar("pseudoxd")
-local toggleBtn = toolbar:CreateButton("pseudoxd", "Open pseudoxd sprite capture", "rbxassetid://6031075938")
+local toggleBtn = toolbar:CreateButton("pseudoxd", "Open pseudoxd sprite capture", "rbxassetid://136773679939568")
 toggleBtn.ClickableWhenViewportHidden = true
 
 local widget = plugin:CreateDockWidgetPluginGuiAsync(
@@ -26,7 +26,7 @@ local widget = plugin:CreateDockWidgetPluginGuiAsync(
 widget.Title = "pseudoxd"
 widget.Name = "pseudoxd"
 
--- ── state ──────────────────────────────────────────────────────────
+-- states
 local active, snap, orbit, pose, target = false, nil, nil, nil, nil
 local capturing, previewing, paused = false, false, false
 local previewConn, camLockConn
@@ -42,9 +42,9 @@ local PREVIEW_BG = {
 }
 local previewBgIndex, previewBgPart, previewCyclePlates = 1, nil, true
 
--- ── Studio theme ───────────────────────────────────────────────────
+-- theme
 local Studio = settings().Studio
--- { instance, property, StudioStyleGuideColor, StudioStyleGuideModifier? }
+-- { inst, prop, guide }
 local themeBindings = {}
 
 local function bindTheme(inst, prop, guideColor)
@@ -60,7 +60,7 @@ local function applyTheme()
 	end
 end
 
--- ── UI helpers ─────────────────────────────────────────────────────
+-- ui helpers
 local function pad(parent, px)
 	local p = Instance.new("UIPadding")
 	p.PaddingTop = UDim.new(0, px)
@@ -78,7 +78,6 @@ local function list(parent, padPx)
 	l.Parent = parent
 end
 
--- role: "main" | "dim" | "header" | "warn"
 local function label(parent, text, order, role, size)
 	local guide = Enum.StudioStyleGuideColor.MainText
 	if role == "dim" then
@@ -230,7 +229,7 @@ local function actionButton(parent, text, key, order)
 	return b
 end
 
--- ── dock ───────────────────────────────────────────────────────────
+-- dock
 local scroll = Instance.new("ScrollingFrame")
 scroll.Size = UDim2.fromScale(1, 1)
 scroll.ScrollBarThickness = 4
@@ -288,7 +287,7 @@ local depthBox = field(scroll, "Depth", { "Z", "X" }, 14)
 local zoomBox = field(scroll, "Zoom", { "R", "F" }, 15)
 local frameBox = field(scroll, "Frame", { "K", "L" }, 16)
 local clipBox = field(scroll, "Clip", { "H", "J" }, 17)
-local animTimeBox = field(scroll, "Anim t", { "N", "M" }, 18)
+local animTimeBox = field(scroll, "Animation time", { "N", "M" }, 18)
 heightBox.Text, pivotBox.Text, depthBox.Text = "0", "0", "0"
 zoomBox.Text, frameBox.Text, animTimeBox.Text = tostring(Config.Distance), "1", "0"
 clipBox.Text = "1"
@@ -322,7 +321,7 @@ local debugBtn = smallBtn(debugRow, Config.DebugLogs and "On" or "Off", 64)
 
 local clearSettingsBtn = button(scroll, "Clear all settings", 28)
 
--- ── epilepsy notice (saved; once accepted, stays off) ─────────────
+-- epilepsy
 local notice = Instance.new("Frame")
 notice.Size = UDim2.fromScale(1, 1)
 notice.Visible = not Config.EpilepsyAccepted
@@ -331,13 +330,13 @@ bindTheme(notice, "BackgroundColor3", Enum.StudioStyleGuideColor.MainBackground)
 pad(notice, 20)
 
 local noticeList = Instance.new("UIListLayout")
-noticeList.SortOrder = Enum.SortOrder.LayoutOrder -- Name sort puts the button above the text
+noticeList.SortOrder = Enum.SortOrder.LayoutOrder
 noticeList.Padding = UDim.new(0, 12)
 noticeList.HorizontalAlignment = Enum.HorizontalAlignment.Center
 noticeList.VerticalAlignment = Enum.VerticalAlignment.Center
 noticeList.Parent = notice
 
-local noticeTitle = label(notice, "Photosensitivity warning", 1, "main", 16)
+local noticeTitle = label(notice, "Photosensitivity Warning", 1, "main", 16)
 noticeTitle.Font = Enum.Font.GothamBold
 noticeTitle.TextXAlignment = Enum.TextXAlignment.Center
 
@@ -364,7 +363,7 @@ if not Config.EpilepsyAccepted then
 	scroll.Visible = false
 end
 
--- ── helpers ────────────────────────────────────────────────────────
+-- helpers
 local function setStatus(msg)
 	statusLbl.Text = msg
 end
@@ -429,7 +428,7 @@ end
 local function refreshWarn()
 	local lines = {}
 	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
-	-- purity parks it for B/W plates.
+	-- purity parks it for B/W plates
 	if atmo and atmo.Name ~= "pseudoxd_autumn_atmo" then
 		table.insert(lines, "Atmosphere may hurt matte.")
 	end
@@ -720,7 +719,7 @@ local function captureFrames(oneShot)
 	end
 end
 
--- ── wire UI ────────────────────────────────────────────────────────
+-- ui
 startBtn.MouseButton1Click:Connect(function()
 	local ok, err = pcall(startSession)
 	if not ok then
@@ -839,7 +838,7 @@ toggleBtn.Click:Connect(function()
 	end
 end)
 
--- ── keys ───────────────────────────────────────────────────────────
+-- keys
 local HOLD_KEYS = {
 	[Enum.KeyCode.E] = true,
 	[Enum.KeyCode.D] = true,

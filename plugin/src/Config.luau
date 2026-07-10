@@ -23,7 +23,7 @@ local DEFAULTS = {
 	BackdropDistance = 100,
 	OutputFolderName = "pseudoxd_output",
 	DebugLogs = false,
-	EpilepsyAccepted = false, -- one-time B/W flash consent
+	EpilepsyAccepted = false,
 }
 
 local Config = table.clone(DEFAULTS)
