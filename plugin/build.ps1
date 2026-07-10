@@ -6,5 +6,5 @@ if (-not (Get-Command rojo -ErrorAction SilentlyContinue)) {
 }
 
 New-Item -ItemType Directory -Force -Path dist | Out-Null
-rojo build plugin.project.json -o dist/pseudoxd.rbxm
-Write-Host "Built dist/pseudoxd.rbxm"
+rojo build plugin.project.json -o dist/pseudoxd-plugin.rbxm
+Write-Host "Built dist/pseudoxd-plugin.rbxm"

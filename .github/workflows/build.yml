@@ -21,7 +21,7 @@ jobs:
             - uses: actions/upload-artifact@v7
               with:
                   name: plugin
-                  path: plugin/dist/pseudoxd.rbxm
+                  path: plugin/dist/pseudoxd-plugin.rbxm
 
     create-release:
         runs-on: ubuntu-slim
@@ -38,20 +38,10 @@ jobs:
                   name: plugin
                   path: artifacts
 
-            - name: Package
-              run: |
-                  mkdir -p release
-                  cp artifacts/pseudoxd.rbxm release/pseudoxd.rbxm
-                  cp README.md release/README.md
-                  cd release
-                  zip -r ../pseudoxd-plugin.zip *
-
             - uses: softprops/action-gh-release@v3
               with:
                   tag_name: build-${{ github.run_number }}
-                  files: |
-                      pseudoxd-plugin.zip
-                      artifacts/pseudoxd.rbxm
+                  files: artifacts/pseudoxd-plugin.rbxm
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
