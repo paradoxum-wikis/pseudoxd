@@ -10,6 +10,7 @@ local Capture = require(root.Capture)
 local ImageOps = require(root.ImageOps)
 local Export = require(root.Export)
 local Session = require(root.Session)
+local LightingModes = require(root.LightingModes)
 
 Config.load(plugin)
 Config.Rotations = 24
@@ -263,7 +264,7 @@ local settingsHdr = label(scroll, "Lighting", 7, "header", 12)
 settingsHdr.Font = Enum.Font.GothamBold
 
 local function lightingBtnLabel()
-	return Config.LightingMode == "Flat" and "Flat" or "Keep sun"
+	return LightingModes.label(Config.LightingMode)
 end
 
 local lightRow = row(scroll, 8)
@@ -427,7 +428,9 @@ end
 
 local function refreshWarn()
 	local lines = {}
-	if Lighting:FindFirstChildOfClass("Atmosphere") then
+	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+	-- purity parks it for B/W plates.
+	if atmo and atmo.Name ~= "pseudoxd_autumn_atmo" then
 		table.insert(lines, "Atmosphere may hurt matte.")
 	end
 	if Lighting:FindFirstChildOfClass("Clouds") then
@@ -593,10 +596,12 @@ local function exitSession()
 		CameraOrbit.destroy(orbit)
 	end
 	orbit, target = nil, nil
+	LightingModes.endSession()
 	Session.restore(snap)
 	snap = nil
 	setSessionUi(false)
 	syncFramingBoxes()
+	refreshWarn()
 	setStatus("Session ended")
 end
 
@@ -619,6 +624,9 @@ local function startSession()
 	if rootPart then
 		rootPart.Anchored = true
 	end
+
+	LightingModes.beginSession()
+	LightingModes.apply(Config.LightingMode)
 
 	orbit = CameraOrbit.new(model, Config)
 	local seqs = PoseAnimation.listSequences(model, Config.AnimName)
@@ -716,6 +724,7 @@ end
 startBtn.MouseButton1Click:Connect(function()
 	local ok, err = pcall(startSession)
 	if not ok then
+		LightingModes.endSession()
 		Session.restore(snap)
 		snap = nil
 		setSessionUi(false)
@@ -726,9 +735,13 @@ end)
 exitBtn.MouseButton1Click:Connect(exitSession)
 
 lightBtn.MouseButton1Click:Connect(function()
-	Config.LightingMode = Config.LightingMode == "KeepEnvironment" and "Flat" or "KeepEnvironment"
+	Config.LightingMode = LightingModes.next(Config.LightingMode)
 	lightBtn.Text = lightingBtnLabel()
 	Config.save(plugin)
+	if active then
+		LightingModes.apply(Config.LightingMode)
+		refreshWarn()
+	end
 	setStatus(lightingBtnLabel())
 end)
 

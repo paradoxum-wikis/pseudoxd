@@ -45,6 +45,9 @@ function Config.load(plugin)
 			Config[k] = v
 		end
 	end
+	if Config.LightingMode ~= "KeepEnvironment" and Config.LightingMode ~= "Flat" and Config.LightingMode ~= "AutumnFalling" then
+		Config.LightingMode = "KeepEnvironment"
+	end
 end
 
 function Config.save(plugin)

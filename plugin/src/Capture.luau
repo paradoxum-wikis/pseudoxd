@@ -275,6 +275,7 @@ end
 function Capture.frame(opts)
 	local lightingMode = opts.lightingMode or "KeepEnvironment"
 	local placeBackdrop = opts.placeBackdrop
+	local useBeauty = lightingMode ~= "Flat"
 	log("frame", lightingMode)
 
 	local flatSaved = lightingMode == "Flat" and applyFlat() or nil
@@ -291,7 +292,7 @@ function Capture.frame(opts)
 			backdrop.CFrame = CFrame.lookAt(pos, cam.CFrame.Position)
 		end
 
-		if lightingMode == "KeepEnvironment" then
+		if useBeauty then
 			Capture.setPlateColor(backdrop, Color3.new(0, 0, 0))
 			waitRender()
 			beauty = screenshot()
