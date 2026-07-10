@@ -1,6 +1,6 @@
 /**
  * Author:		t7ru [[User:Gabonnie]]
- * Description:	Allows for pseudoxd's spritesheets to display properly.
+ * Description:	Allows for both pseudo3d and pseudoxd's spritesheets to display properly.
  */
 .pseudo-3d-viewport {
 	position: relative;
@@ -11,6 +11,11 @@
 	overflow: hidden;
 
 	img {
+		width: 2400%;
+		height: 100%;
+	}
+
+	&.pseudoxd img {
 		width: 500%;
 		height: 500%;
 		max-width: none;
