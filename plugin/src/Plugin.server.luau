@@ -270,13 +270,22 @@ local lightRow = row(scroll, 8)
 label(lightRow, "Mode", 0, "main").Size = UDim2.new(0, 48, 1, 0)
 local lightBtn = smallBtn(lightRow, lightingBtnLabel(), 260)
 
-local bgHdr = label(scroll, "Preview Background", 9, "header", 12)
+local bgSection = Instance.new("Frame")
+bgSection.BackgroundTransparency = 1
+bgSection.Size = UDim2.new(1, 0, 0, 0)
+bgSection.AutomaticSize = Enum.AutomaticSize.Y
+bgSection.LayoutOrder = 9
+bgSection.Parent = scroll
+list(bgSection, 4)
+
+local bgHdr = label(bgSection, "Preview Background", 0, "header", 12)
 bgHdr.Font = Enum.Font.GothamBold
 
-local bgRow = row(scroll, 10)
+local bgRow = row(bgSection, 1)
 label(bgRow, "Plate", 0, "main").Size = UDim2.new(0, 48, 1, 0)
-local bgBtn = smallBtn(bgRow, "Gray", 120)
-local bgCycleBtn = smallBtn(bgRow, "Spin B/W", 100)
+local bgBtn = smallBtn(bgRow, "Gray", 100)
+local bgCycleBtn = smallBtn(bgRow, "Flash B/W", 110)
+local bgHint = label(bgSection, "", 2, "dim", 11)
 
 local frameHdr = label(scroll, "Framing", 11, "header", 12)
 frameHdr.Font = Enum.Font.GothamBold
@@ -376,13 +385,43 @@ local function destroyPreviewBg()
 end
 
 local function refreshBgButton()
-	bgBtn.Text = PREVIEW_BG[previewBgIndex].name
-	bgCycleBtn.Text = previewCyclePlates and "Spin B/W" or "Spin fixed"
+	local entry = PREVIEW_BG[previewBgIndex]
+	local off = entry.color == nil
+	bgBtn.Text = entry.name
+	bgCycleBtn.Text = previewCyclePlates and "Flash B/W" or "Fixed color"
 	local theme = Studio.Theme
-	bgCycleBtn.BackgroundColor3 = if previewCyclePlates
-		then theme:GetColor(Enum.StudioStyleGuideColor.CheckedFieldBackground)
-		else theme:GetColor(Enum.StudioStyleGuideColor.Button)
-	bgCycleBtn.TextColor3 = theme:GetColor(Enum.StudioStyleGuideColor.ButtonText)
+	if off then
+		bgCycleBtn.BackgroundColor3 = theme:GetColor(Enum.StudioStyleGuideColor.Button)
+		bgCycleBtn.TextColor3 = theme:GetColor(Enum.StudioStyleGuideColor.DimmedText)
+		bgHint.Text = "No plate. Flash B/W is ignored until a color is chosen."
+	else
+		bgCycleBtn.BackgroundColor3 = if previewCyclePlates
+			then theme:GetColor(Enum.StudioStyleGuideColor.CheckedFieldBackground)
+			else theme:GetColor(Enum.StudioStyleGuideColor.Button)
+		bgCycleBtn.TextColor3 = theme:GetColor(Enum.StudioStyleGuideColor.ButtonText)
+		if previewCyclePlates then
+			bgHint.Text = string.format(
+				"%s while framing, preview flashes B/W each frame.",
+				entry.name
+			)
+		else
+			bgHint.Text = string.format(
+				"%s plate for framing and preview.",
+				entry.name
+			)
+		end
+	end
+end
+
+local function bgStatusText()
+	local entry = PREVIEW_BG[previewBgIndex]
+	if entry.color == nil then
+		return "Plate Off, no background"
+	end
+	if previewCyclePlates then
+		return string.format("Plate %s, preview flashes B/W", entry.name)
+	end
+	return string.format("Plate %s, fixed on preview", entry.name)
 end
 
 applyTheme()
@@ -397,12 +436,12 @@ local function syncPreviewBg()
 		return
 	end
 	local color = PREVIEW_BG[previewBgIndex].color
-	if previewing and previewCyclePlates then
-		color = (orbit and orbit.frame % 2 == 1) and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
-	end
 	if not color then
 		destroyPreviewBg()
 		return
+	end
+	if previewing and previewCyclePlates then
+		color = (orbit and orbit.frame % 2 == 1) and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
 	end
 	if not previewBgPart then
 		previewBgPart = Capture.makePlate(color, "pseudoxd_preview_bg")
@@ -553,10 +592,6 @@ local function startPreview()
 	previewing = true
 	paused = false
 	previewBtn.Text = "Stop preview"
-	if PREVIEW_BG[previewBgIndex].color == nil and previewCyclePlates then
-		previewBgIndex = 2
-		refreshBgButton()
-	end
 	setStatus("Preview")
 	local elapsed = 0
 	previewConn = RunService.RenderStepped:Connect(function(dt)
@@ -749,14 +784,17 @@ bgBtn.MouseButton1Click:Connect(function()
 	refreshBgButton()
 	if active then
 		applyOrbit(true)
-		setStatus("BG " .. PREVIEW_BG[previewBgIndex].name)
 	end
+	setStatus(bgStatusText())
 end)
 
 bgCycleBtn.MouseButton1Click:Connect(function()
 	previewCyclePlates = not previewCyclePlates
 	refreshBgButton()
-	setStatus(previewCyclePlates and "Spin B/W" or "Spin fixed")
+	if active and PREVIEW_BG[previewBgIndex].color then
+		applyOrbit(true)
+	end
+	setStatus(bgStatusText())
 end)
 
 debugBtn.MouseButton1Click:Connect(function()
