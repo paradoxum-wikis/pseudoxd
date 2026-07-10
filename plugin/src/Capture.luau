@@ -45,8 +45,15 @@ local function screenshot()
 		uri = contentUri
 		done = true
 	end)
+	local deadline = os.clock() + 60
 	while not done do
+		if os.clock() >= deadline then
+			error(string.format("screenshot timed out after %ds", 60), 0)
+		end
 		task.wait()
+	end
+	if not uri then
+		error("screenshot returned no content", 0)
 	end
 	return clampToEditableMax(AssetService:CreateEditableImageAsync(Content.fromUri(uri)))
 end
