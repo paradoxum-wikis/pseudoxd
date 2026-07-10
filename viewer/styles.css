@@ -15,11 +15,15 @@
 		height: 100%;
 	}
 
-	&.pseudoxd img {
-		width: 500%;
-		height: 500%;
-		max-width: none;
-		display: block;
+	&.pseudoxd {
+		left: 0;
+
+		img {
+			width: 500%;
+			height: 500%;
+			max-width: none;
+			display: block;
+		}
 	}
 }
 
