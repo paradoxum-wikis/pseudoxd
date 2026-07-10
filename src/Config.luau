@@ -1,0 +1,74 @@
+local DEFAULTS = {
+	Rotations = 24,
+	CellSize = 409,
+	CropPad = 12,
+	Distance = 12,
+	HeightStep = 0.1,
+	HeightMin = -10,
+	HeightMax = 10,
+	PivotStep = 0.1,
+	PivotMin = -10,
+	PivotMax = 10,
+	DepthMin = -10,
+	DepthMax = 10,
+	ZoomStep = 0.1,
+	ZoomMin = 2,
+	ZoomMax = 50,
+	AnimStep = 0.1,
+	PreviewFps = 10,
+	TargetName = "Target",
+	AnimName = "Animation",
+	LightingMode = "KeepEnvironment",
+	AutoRotate = true,
+	BackdropDistance = 100,
+	OutputFolderName = "pseudoxd_output",
+	DebugLogs = false,
+	EpilepsyAccepted = false, -- one-time B/W flash consent
+}
+
+local Config = table.clone(DEFAULTS)
+
+local KEYS = {
+	"CropPad",
+	"Distance",
+	"LightingMode",
+	"TargetName",
+	"AnimName",
+	"DebugLogs",
+	"EpilepsyAccepted",
+}
+
+function Config.load(plugin)
+	for _, k in KEYS do
+		local v = plugin:GetSetting("pseudoxd_" .. k)
+		if v ~= nil then
+			Config[k] = v
+		end
+	end
+end
+
+function Config.save(plugin)
+	for _, k in KEYS do
+		plugin:SetSetting("pseudoxd_" .. k, Config[k])
+	end
+end
+
+function Config.clearAll(plugin)
+	for k, v in DEFAULTS do
+		Config[k] = v
+	end
+	Config.save(plugin)
+end
+
+function Config.log(tag, ...)
+	if not Config.DebugLogs then
+		return
+	end
+	if tag then
+		print("[pseudoxd:" .. tag .. "]", ...)
+	else
+		print("[pseudoxd]", ...)
+	end
+end
+
+return Config

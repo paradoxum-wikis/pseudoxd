@@ -1,0 +1,1021 @@
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+
+local root = script.Parent
+local Config = require(root.Config)
+local CameraOrbit = require(root.CameraOrbit)
+local PoseAnimation = require(root.PoseAnimation)
+local Capture = require(root.Capture)
+local ImageOps = require(root.ImageOps)
+local Export = require(root.Export)
+local Session = require(root.Session)
+
+Config.load(plugin)
+Config.Rotations = 24
+
+local toolbar = plugin:CreateToolbar("pseudoxd")
+local toggleBtn = toolbar:CreateButton("pseudoxd", "Open pseudoxd sprite capture", "rbxassetid://6031075938")
+toggleBtn.ClickableWhenViewportHidden = true
+
+local widget = plugin:CreateDockWidgetPluginGuiAsync(
+	"pseudoxd_dock",
+	DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, false, 380, 720, 320, 520)
+)
+widget.Title = "pseudoxd"
+widget.Name = "pseudoxd"
+
+-- ── state ──────────────────────────────────────────────────────────
+local active, snap, orbit, pose, target = false, nil, nil, nil, nil
+local capturing, previewing, paused = false, false, false
+local previewConn, camLockConn
+local keyDown, holdAccum = {}, 0
+local HOLD_INTERVAL = 0.07
+local focusedFramingBox, syncingBoxes = nil, false
+
+local PREVIEW_BG = {
+	{ name = "Gray", color = Color3.fromRGB(48, 48, 52) },
+	{ name = "Black", color = Color3.new(0, 0, 0) },
+	{ name = "White", color = Color3.new(1, 1, 1) },
+	{ name = "Off", color = nil },
+}
+local previewBgIndex, previewBgPart, previewCyclePlates = 1, nil, true
+
+-- ── Studio theme ───────────────────────────────────────────────────
+local Studio = settings().Studio
+-- { instance, property, StudioStyleGuideColor, StudioStyleGuideModifier? }
+local themeBindings = {}
+
+local function bindTheme(inst, prop, guideColor)
+	table.insert(themeBindings, { inst = inst, prop = prop, guide = guideColor })
+end
+
+local function applyTheme()
+	local theme = Studio.Theme
+	for _, b in themeBindings do
+		if b.inst.Parent then
+			b.inst[b.prop] = theme:GetColor(b.guide)
+		end
+	end
+end
+
+-- ── UI helpers ─────────────────────────────────────────────────────
+local function pad(parent, px)
+	local p = Instance.new("UIPadding")
+	p.PaddingTop = UDim.new(0, px)
+	p.PaddingBottom = UDim.new(0, px)
+	p.PaddingLeft = UDim.new(0, px)
+	p.PaddingRight = UDim.new(0, px)
+	p.Parent = parent
+end
+
+local function list(parent, padPx)
+	local l = Instance.new("UIListLayout")
+	l.SortOrder = Enum.SortOrder.LayoutOrder
+	l.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	l.Padding = UDim.new(0, padPx or 4)
+	l.Parent = parent
+end
+
+-- role: "main" | "dim" | "header" | "warn"
+local function label(parent, text, order, role, size)
+	local guide = Enum.StudioStyleGuideColor.MainText
+	if role == "dim" then
+		guide = Enum.StudioStyleGuideColor.DimmedText
+	elseif role == "header" then
+		guide = Enum.StudioStyleGuideColor.SubText
+	elseif role == "warn" then
+		guide = Enum.StudioStyleGuideColor.WarningText
+	end
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.new(1, 0, 0, size or 16)
+	t.Font = Enum.Font.Gotham
+	t.TextSize = size or 13
+	t.Text = text
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.LayoutOrder = order or 0
+	t.TextWrapped = true
+	t.AutomaticSize = Enum.AutomaticSize.Y
+	t.Parent = parent
+	bindTheme(t, "TextColor3", guide)
+	return t
+end
+
+local function strokeBorder(parent, guideColor)
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = parent
+	bindTheme(stroke, "Color", guideColor or Enum.StudioStyleGuideColor.Border)
+	return stroke
+end
+
+local function button(parent, text, order)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, 0, 0, 28)
+	b.Font = Enum.Font.GothamMedium
+	b.TextSize = 13
+	b.Text = text
+	b.LayoutOrder = order or 0
+	b.Parent = parent
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+	strokeBorder(b)
+	bindTheme(b, "BackgroundColor3", Enum.StudioStyleGuideColor.Button)
+	bindTheme(b, "TextColor3", Enum.StudioStyleGuideColor.ButtonText)
+	return b
+end
+
+local function row(parent, order)
+	local f = Instance.new("Frame")
+	f.BackgroundTransparency = 1
+	f.Size = UDim2.new(1, 0, 0, 28)
+	f.LayoutOrder = order or 0
+	f.Parent = parent
+	local l = Instance.new("UIListLayout")
+	l.FillDirection = Enum.FillDirection.Horizontal
+	l.Padding = UDim.new(0, 4)
+	l.VerticalAlignment = Enum.VerticalAlignment.Center
+	l.Parent = f
+	return f
+end
+
+local function textBox(parent, text, width)
+	local tb = Instance.new("TextBox")
+	tb.Size = UDim2.new(0, width or 64, 0, 24)
+	tb.Font = Enum.Font.Gotham
+	tb.TextSize = 13
+	tb.ClearTextOnFocus = false
+	tb.Text = text
+	tb.Parent = parent
+	Instance.new("UICorner", tb).CornerRadius = UDim.new(0, 4)
+	strokeBorder(tb, Enum.StudioStyleGuideColor.InputFieldBorder)
+	bindTheme(tb, "BackgroundColor3", Enum.StudioStyleGuideColor.InputFieldBackground)
+	bindTheme(tb, "TextColor3", Enum.StudioStyleGuideColor.MainText)
+	bindTheme(tb, "PlaceholderColor3", Enum.StudioStyleGuideColor.DimmedText)
+	local padBox = Instance.new("UIPadding")
+	padBox.PaddingLeft = UDim.new(0, 6)
+	padBox.PaddingRight = UDim.new(0, 6)
+	padBox.Parent = tb
+	return tb
+end
+
+local function smallBtn(parent, text, width)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, width or 28, 0, 24)
+	b.Font = Enum.Font.GothamMedium
+	b.TextSize = 12
+	b.Text = text
+	b.Parent = parent
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+	strokeBorder(b)
+	bindTheme(b, "BackgroundColor3", Enum.StudioStyleGuideColor.Button)
+	bindTheme(b, "TextColor3", Enum.StudioStyleGuideColor.ButtonText)
+	return b
+end
+
+local function keyChip(parent, keyText)
+	local chip = Instance.new("Frame")
+	chip.Size = UDim2.fromOffset(0, 20)
+	chip.AutomaticSize = Enum.AutomaticSize.X
+	chip.Parent = parent
+	Instance.new("UICorner", chip).CornerRadius = UDim.new(0, 3)
+	strokeBorder(chip)
+	bindTheme(chip, "BackgroundColor3", Enum.StudioStyleGuideColor.CheckedFieldBackground)
+
+	local padChip = Instance.new("UIPadding")
+	padChip.PaddingLeft = UDim.new(0, 6)
+	padChip.PaddingRight = UDim.new(0, 6)
+	padChip.Parent = chip
+
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.fromOffset(0, 20)
+	t.AutomaticSize = Enum.AutomaticSize.X
+	t.Font = Enum.Font.GothamMedium
+	t.TextSize = 11
+	t.Text = keyText
+	t.Parent = chip
+	bindTheme(t, "TextColor3", Enum.StudioStyleGuideColor.MainText)
+	return chip
+end
+
+local function field(parent, name, keys, order)
+	local r = row(parent, order)
+	local lb = label(r, name, 0, "main")
+	lb.Size = UDim2.new(0, 72, 1, 0)
+	local tb = textBox(r, "", 72)
+	for _, k in keys do
+		keyChip(r, k)
+	end
+	return tb
+end
+
+local function actionButton(parent, text, key, order)
+	local r = row(parent, order)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, 0, 0, 28)
+	b.Font = Enum.Font.GothamMedium
+	b.TextSize = 13
+	b.Text = text
+	b.Parent = r
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+	strokeBorder(b)
+	bindTheme(b, "BackgroundColor3", Enum.StudioStyleGuideColor.Button)
+	bindTheme(b, "TextColor3", Enum.StudioStyleGuideColor.ButtonText)
+	local flex = Instance.new("UIFlexItem")
+	flex.FlexMode = Enum.UIFlexMode.Fill
+	flex.Parent = b
+	keyChip(r, key)
+	return b
+end
+
+-- ── dock ───────────────────────────────────────────────────────────
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size = UDim2.fromScale(1, 1)
+scroll.ScrollBarThickness = 4
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.Parent = widget
+bindTheme(scroll, "BackgroundColor3", Enum.StudioStyleGuideColor.MainBackground)
+bindTheme(scroll, "ScrollBarImageColor3", Enum.StudioStyleGuideColor.ScrollBar)
+pad(scroll, 10)
+list(scroll, 6)
+
+local title = label(scroll, "pseudoxd", 0, "main", 16)
+title.Font = Enum.Font.GothamBold
+
+local sessionLbl = label(scroll, "Session: idle", 1, "dim")
+local warnLbl = label(scroll, "", 2, "warn", 12)
+warnLbl.Visible = false
+
+local nameRow = row(scroll, 3)
+label(nameRow, "Target model", 0, "main").Size = UDim2.new(0, 100, 1, 0)
+local targetBox = textBox(nameRow, Config.TargetName, 160)
+
+local animNameRow = row(scroll, 4)
+label(animNameRow, "Anim name", 0, "main").Size = UDim2.new(0, 100, 1, 0)
+local animBox = textBox(animNameRow, Config.AnimName, 160)
+
+local startBtn = button(scroll, "Start session", 5)
+local exitBtn = button(scroll, "Exit session", 6)
+exitBtn.Visible = false
+
+local settingsHdr = label(scroll, "Lighting", 7, "header", 12)
+settingsHdr.Font = Enum.Font.GothamBold
+
+local function lightingBtnLabel()
+	return Config.LightingMode == "Flat" and "Flat" or "Keep sun"
+end
+
+local lightRow = row(scroll, 8)
+label(lightRow, "Mode", 0, "main").Size = UDim2.new(0, 48, 1, 0)
+local lightBtn = smallBtn(lightRow, lightingBtnLabel(), 260)
+
+local bgHdr = label(scroll, "Preview Background", 9, "header", 12)
+bgHdr.Font = Enum.Font.GothamBold
+
+local bgRow = row(scroll, 10)
+label(bgRow, "Plate", 0, "main").Size = UDim2.new(0, 48, 1, 0)
+local bgBtn = smallBtn(bgRow, "Gray", 120)
+local bgCycleBtn = smallBtn(bgRow, "Spin B/W", 100)
+
+local frameHdr = label(scroll, "Framing", 11, "header", 12)
+frameHdr.Font = Enum.Font.GothamBold
+
+local heightBox = field(scroll, "Height", { "E", "D" }, 12)
+local pivotBox = field(scroll, "Pivot", { "A", "S" }, 13)
+local depthBox = field(scroll, "Depth", { "Z", "X" }, 14)
+local zoomBox = field(scroll, "Zoom", { "R", "F" }, 15)
+local frameBox = field(scroll, "Frame", { "K", "L" }, 16)
+local clipBox = field(scroll, "Clip", { "H", "J" }, 17)
+local animTimeBox = field(scroll, "Anim t", { "N", "M" }, 18)
+heightBox.Text, pivotBox.Text, depthBox.Text = "0", "0", "0"
+zoomBox.Text, frameBox.Text, animTimeBox.Text = tostring(Config.Distance), "1", "0"
+clipBox.Text = "1"
+
+local poseLbl = label(scroll, "Clip name", 19, "dim", 12)
+
+local extraKeys = row(scroll, 20)
+label(extraKeys, "Also", 0, "dim").Size = UDim2.new(0, 40, 1, 0)
+keyChip(extraKeys, "W")
+label(extraKeys, "flip", 0, "dim").Size = UDim2.new(0, 28, 1, 0)
+keyChip(extraKeys, "O")
+label(extraKeys, "pivot", 0, "dim").Size = UDim2.new(0, 36, 1, 0)
+keyChip(extraKeys, "Space")
+label(extraKeys, "pause", 0, "dim").Size = UDim2.new(0, 40, 1, 0)
+
+local captureHdr = label(scroll, "Capture", 21, "header", 12)
+captureHdr.Font = Enum.Font.GothamBold
+
+local oneBtn = actionButton(scroll, "Capture one", "C", 22)
+local allBtn = actionButton(scroll, "Capture all", "Q", 23)
+local previewBtn = actionButton(scroll, "Preview", "P", 24)
+
+local statusLbl = label(scroll, "Ready", 25, "dim", 12)
+
+local settingsSectionHdr = label(scroll, "Settings", 26, "header", 12)
+settingsSectionHdr.Font = Enum.Font.GothamBold
+
+local debugRow = row(scroll, 27)
+label(debugRow, "Debug logs", 0, "main").Size = UDim2.new(0, 90, 1, 0)
+local debugBtn = smallBtn(debugRow, Config.DebugLogs and "On" or "Off", 64)
+
+local clearSettingsBtn = button(scroll, "Clear all settings", 28)
+
+-- ── epilepsy notice (saved; once accepted, stays off) ─────────────
+local notice = Instance.new("Frame")
+notice.Size = UDim2.fromScale(1, 1)
+notice.Visible = not Config.EpilepsyAccepted
+notice.Parent = widget
+bindTheme(notice, "BackgroundColor3", Enum.StudioStyleGuideColor.MainBackground)
+pad(notice, 20)
+
+local noticeList = Instance.new("UIListLayout")
+noticeList.SortOrder = Enum.SortOrder.LayoutOrder -- Name sort puts the button above the text
+noticeList.Padding = UDim.new(0, 12)
+noticeList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+noticeList.VerticalAlignment = Enum.VerticalAlignment.Center
+noticeList.Parent = notice
+
+local noticeTitle = label(notice, "Photosensitivity warning", 1, "main", 16)
+noticeTitle.Font = Enum.Font.GothamBold
+noticeTitle.TextXAlignment = Enum.TextXAlignment.Center
+
+local noticeBody = label(
+	notice,
+	"Capture and preview flashes its background colors rapidly.\n"
+		.. "Please, do not use if you have photosensitive epilepsy or similar conditions.",
+	2,
+	"main",
+	13
+)
+noticeBody.TextXAlignment = Enum.TextXAlignment.Center
+
+local acceptBtn = button(notice, "I understand", 3)
+acceptBtn.Size = UDim2.new(0, 160, 0, 32)
+acceptBtn.MouseButton1Click:Connect(function()
+	Config.EpilepsyAccepted = true
+	Config.save(plugin)
+	notice.Visible = false
+	scroll.Visible = true
+end)
+
+if not Config.EpilepsyAccepted then
+	scroll.Visible = false
+end
+
+-- ── helpers ────────────────────────────────────────────────────────
+local function setStatus(msg)
+	statusLbl.Text = msg
+end
+
+local function destroyPreviewBg()
+	if previewBgPart then
+		previewBgPart:Destroy()
+		previewBgPart = nil
+	end
+end
+
+local function refreshBgButton()
+	bgBtn.Text = PREVIEW_BG[previewBgIndex].name
+	bgCycleBtn.Text = previewCyclePlates and "Spin B/W" or "Spin fixed"
+	local theme = Studio.Theme
+	bgCycleBtn.BackgroundColor3 = if previewCyclePlates
+		then theme:GetColor(Enum.StudioStyleGuideColor.CheckedFieldBackground)
+		else theme:GetColor(Enum.StudioStyleGuideColor.Button)
+	bgCycleBtn.TextColor3 = theme:GetColor(Enum.StudioStyleGuideColor.ButtonText)
+end
+
+applyTheme()
+refreshBgButton()
+Studio.ThemeChanged:Connect(function()
+	applyTheme()
+	refreshBgButton()
+end)
+
+local function syncPreviewBg()
+	if not active or capturing then
+		return
+	end
+	local color = PREVIEW_BG[previewBgIndex].color
+	if previewing and previewCyclePlates then
+		color = (orbit and orbit.frame % 2 == 1) and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
+	end
+	if not color then
+		destroyPreviewBg()
+		return
+	end
+	if not previewBgPart then
+		previewBgPart = Capture.makePlate(color, "pseudoxd_preview_bg")
+	else
+		Capture.setPlateColor(previewBgPart, color)
+	end
+end
+
+local function setSessionUi(on)
+	active = on
+	startBtn.Visible = not on
+	exitBtn.Visible = on
+	targetBox.TextEditable = not on
+	animBox.TextEditable = not on
+	if on and target then
+		sessionLbl.Text = "Session: " .. target.Name
+	else
+		sessionLbl.Text = "Session: idle"
+		destroyPreviewBg()
+	end
+end
+
+local function refreshWarn()
+	local lines = {}
+	if Lighting:FindFirstChildOfClass("Atmosphere") then
+		table.insert(lines, "Atmosphere may hurt matte.")
+	end
+	if Lighting:FindFirstChildOfClass("Clouds") then
+		table.insert(lines, "Clouds may tint captures.")
+	end
+	warnLbl.Visible = #lines > 0
+	warnLbl.Text = table.concat(lines, "\n")
+end
+
+local function syncFramingBoxes()
+	if not orbit then
+		return
+	end
+	syncingBoxes = true
+	if focusedFramingBox ~= heightBox then
+		heightBox.Text = string.format("%.2f", orbit.height)
+	end
+	if focusedFramingBox ~= pivotBox then
+		pivotBox.Text = string.format("%.2f", orbit.pivot)
+	end
+	if focusedFramingBox ~= depthBox then
+		depthBox.Text = string.format("%.2f", orbit.depth)
+	end
+	if focusedFramingBox ~= zoomBox then
+		zoomBox.Text = string.format("%.2f", orbit.distance)
+	end
+	if focusedFramingBox ~= frameBox then
+		frameBox.Text = tostring(orbit.frame)
+	end
+	if pose then
+		if focusedFramingBox ~= animTimeBox then
+			animTimeBox.Text = string.format("%.2f", pose.time)
+		end
+		if focusedFramingBox ~= clipBox then
+			clipBox.Text = tostring(pose.index)
+		end
+		if #pose.sequences > 0 then
+			local seq = pose.sequences[pose.index]
+			poseLbl.Text = string.format("%s  t=%.2fs", seq.Name, pose.time)
+		else
+			poseLbl.Text = ""
+		end
+	else
+		if focusedFramingBox ~= animTimeBox then
+			animTimeBox.Text = "0"
+		end
+		if focusedFramingBox ~= clipBox then
+			clipBox.Text = "1"
+		end
+		poseLbl.Text = ""
+	end
+	syncingBoxes = false
+end
+
+local function applyOrbit(syncBoxes)
+	if not orbit then
+		return
+	end
+	local cam = workspace.CurrentCamera
+	if cam then
+		orbit.camera = cam
+		if cam.CameraType ~= Enum.CameraType.Scriptable then
+			cam.CameraType = Enum.CameraType.Scriptable
+		end
+	end
+	syncPreviewBg()
+	CameraOrbit.setFrame(orbit, orbit.frame, previewBgPart)
+	if syncBoxes then
+		syncFramingBoxes()
+	end
+end
+
+local startCamLock, stopCamLock, stepHold
+
+local function commitFramingBox(tb)
+	if not orbit or not tb or syncingBoxes then
+		return
+	end
+	local v = tonumber(tb.Text)
+	if not v then
+		syncFramingBoxes()
+		return
+	end
+	if tb == heightBox then
+		orbit.height = math.clamp(v, Config.HeightMin, Config.HeightMax)
+	elseif tb == pivotBox then
+		orbit.pivot = math.clamp(v, Config.PivotMin, Config.PivotMax)
+	elseif tb == depthBox then
+		orbit.depth = math.clamp(v, Config.DepthMin, Config.DepthMax)
+	elseif tb == zoomBox then
+		orbit.distance = math.clamp(v, Config.ZoomMin, Config.ZoomMax)
+	elseif tb == frameBox then
+		orbit.frame = math.clamp(math.floor(v), 1, orbit.rotations)
+	elseif tb == clipBox and pose and #pose.sequences > 0 then
+		PoseAnimation.setSequence(pose, math.floor(v))
+	elseif tb == animTimeBox and pose then
+		PoseAnimation.setTime(pose, v)
+	end
+	applyOrbit(true)
+end
+
+local function stopPreview()
+	previewing = false
+	paused = false
+	if previewConn then
+		previewConn:Disconnect()
+		previewConn = nil
+	end
+	if orbit then
+		orbit.frame = 1
+		applyOrbit(true)
+	end
+	previewBtn.Text = "Preview"
+	setStatus("Preview stopped")
+end
+
+local function startPreview()
+	if not orbit or capturing or not active then
+		return
+	end
+	previewing = true
+	paused = false
+	previewBtn.Text = "Stop preview"
+	if PREVIEW_BG[previewBgIndex].color == nil and previewCyclePlates then
+		previewBgIndex = 2
+		refreshBgButton()
+	end
+	setStatus("Preview")
+	local elapsed = 0
+	previewConn = RunService.RenderStepped:Connect(function(dt)
+		if paused then
+			return
+		end
+		elapsed += dt
+		if elapsed < 1 / Config.PreviewFps then
+			return
+		end
+		elapsed = 0
+		orbit.frame = (orbit.frame % orbit.rotations) + 1
+		applyOrbit(false)
+		setStatus(string.format("Frame %d/24", orbit.frame))
+	end)
+end
+
+local function readSettingsFromUI()
+	Config.TargetName = targetBox.Text ~= "" and targetBox.Text or Config.TargetName
+	Config.AnimName = animBox.Text ~= "" and animBox.Text or Config.AnimName
+	targetBox.Text = Config.TargetName
+	animBox.Text = Config.AnimName
+	Config.save(plugin)
+end
+
+local function exitSession()
+	if capturing then
+		setStatus("Wait for capture to finish")
+		return
+	end
+	stopCamLock()
+	stopPreview()
+	destroyPreviewBg()
+	pose = nil
+	if orbit then
+		CameraOrbit.destroy(orbit)
+	end
+	orbit, target = nil, nil
+	Session.restore(snap)
+	snap = nil
+	setSessionUi(false)
+	syncFramingBoxes()
+	setStatus("Session ended")
+end
+
+local function startSession()
+	if active or capturing then
+		return
+	end
+	readSettingsFromUI()
+	local model = Session.findTarget(Config.TargetName)
+	if not model then
+		setStatus("No Workspace." .. Config.TargetName)
+		return
+	end
+
+	snap = Session.snapshot(model)
+	target = model
+	local rootPart = model.PrimaryPart
+		or model:FindFirstChild("HumanoidRootPart")
+		or model:FindFirstChildWhichIsA("BasePart")
+	if rootPart then
+		rootPart.Anchored = true
+	end
+
+	orbit = CameraOrbit.new(model, Config)
+	local seqs = PoseAnimation.listSequences(model, Config.AnimName)
+	pose = PoseAnimation.new(model, seqs)
+
+	setSessionUi(true)
+	refreshWarn()
+	refreshBgButton()
+	applyOrbit(true)
+	startCamLock()
+	plugin:Activate(true)
+	setStatus(string.format("Started (%d clip%s)", #seqs, #seqs == 1 and "" or "s"))
+end
+
+local function captureFrames(oneShot)
+	if capturing or not active or not orbit or not target then
+		if not active then
+			setStatus("Start a session first")
+		end
+		return
+	end
+
+	readSettingsFromUI()
+	stopPreview()
+	capturing = true
+	oneBtn.Active = false
+	allBtn.Active = false
+	local wasEnabled = widget.Enabled
+	widget.Enabled = false
+	destroyPreviewBg()
+	local pivotWas = orbit.showPivot
+	CameraOrbit.setShowPivot(orbit, false)
+
+	local frames = {}
+	local ok, err = pcall(function()
+		local n = oneShot and 1 or 24
+		local startFrame = oneShot and orbit.frame or 1
+
+		for i = 1, n do
+			local fi = oneShot and startFrame or i
+			orbit.frame = fi
+			setStatus(string.format("Capturing %d/%d …", i, n))
+			table.insert(
+				frames,
+				Capture.frame({
+					lightingMode = Config.LightingMode,
+					placeBackdrop = function(backdrop)
+						CameraOrbit.setFrame(orbit, fi, backdrop)
+					end,
+				})
+			)
+		end
+
+		setStatus("Packing...")
+		local sheet, cols, rows, cellPx = ImageOps.packGrid(frames, Config.CropPad)
+		for _, img in frames do
+			img:Destroy()
+		end
+		table.clear(frames)
+
+		local folder = Export.outputFolder(Config.OutputFolderName)
+		local name = (oneShot or n == 1) and string.format("oneshot_%02d", startFrame) or "spritesheet"
+		local prev = folder:FindFirstChild(name)
+		if prev then
+			prev:Destroy()
+		end
+		local part = Export.toMeshPart(sheet, name, folder)
+		part:SetAttribute("FrameCount", n)
+		part:SetAttribute("Cols", cols)
+		part:SetAttribute("Rows", rows)
+		part:SetAttribute("CellSize", cellPx)
+		setStatus(string.format("Done %s %dx%d", name, sheet.Size.X, sheet.Size.Y))
+	end)
+
+	for _, img in frames do
+		img:Destroy()
+	end
+
+	widget.Enabled = wasEnabled
+	capturing = false
+	oneBtn.Active = true
+	allBtn.Active = true
+	if orbit then
+		CameraOrbit.setShowPivot(orbit, pivotWas)
+		orbit.frame = oneShot and orbit.frame or 1
+		applyOrbit(true)
+	end
+	if not ok then
+		setStatus("Capture failed: " .. tostring(err))
+		warn("[pseudoxd] " .. tostring(err))
+	end
+end
+
+-- ── wire UI ────────────────────────────────────────────────────────
+startBtn.MouseButton1Click:Connect(function()
+	local ok, err = pcall(startSession)
+	if not ok then
+		Session.restore(snap)
+		snap = nil
+		setSessionUi(false)
+		setStatus(tostring(err))
+		warn("[pseudoxd] " .. tostring(err))
+	end
+end)
+exitBtn.MouseButton1Click:Connect(exitSession)
+
+lightBtn.MouseButton1Click:Connect(function()
+	Config.LightingMode = Config.LightingMode == "KeepEnvironment" and "Flat" or "KeepEnvironment"
+	lightBtn.Text = lightingBtnLabel()
+	Config.save(plugin)
+	setStatus(lightingBtnLabel())
+end)
+
+bgBtn.MouseButton1Click:Connect(function()
+	previewBgIndex = (previewBgIndex % #PREVIEW_BG) + 1
+	refreshBgButton()
+	if active then
+		applyOrbit(true)
+		setStatus("BG " .. PREVIEW_BG[previewBgIndex].name)
+	end
+end)
+
+bgCycleBtn.MouseButton1Click:Connect(function()
+	previewCyclePlates = not previewCyclePlates
+	refreshBgButton()
+	setStatus(previewCyclePlates and "Spin B/W" or "Spin fixed")
+end)
+
+debugBtn.MouseButton1Click:Connect(function()
+	Config.DebugLogs = not Config.DebugLogs
+	debugBtn.Text = Config.DebugLogs and "On" or "Off"
+	Config.save(plugin)
+end)
+
+clearSettingsBtn.MouseButton1Click:Connect(function()
+	if active then
+		setStatus("Exit session first")
+		return
+	end
+	Config.clearAll(plugin)
+	targetBox.Text = Config.TargetName
+	animBox.Text = Config.AnimName
+	debugBtn.Text = "Off"
+	lightBtn.Text = lightingBtnLabel()
+	previewBgIndex = 1
+	previewCyclePlates = true
+	refreshBgButton()
+	heightBox.Text, pivotBox.Text, depthBox.Text = "0", "0", "0"
+	zoomBox.Text = tostring(Config.Distance)
+	frameBox.Text, clipBox.Text, animTimeBox.Text = "1", "1", "0"
+	notice.Visible = true
+	scroll.Visible = false
+	setStatus("Settings cleared")
+end)
+
+oneBtn.MouseButton1Click:Connect(function()
+	task.spawn(captureFrames, true)
+end)
+allBtn.MouseButton1Click:Connect(function()
+	task.spawn(captureFrames, false)
+end)
+previewBtn.MouseButton1Click:Connect(function()
+	if previewing then
+		stopPreview()
+	else
+		startPreview()
+	end
+end)
+
+lightBtn.Text = lightingBtnLabel()
+
+for _, tb in { heightBox, pivotBox, depthBox, zoomBox, frameBox, clipBox, animTimeBox } do
+	tb.Focused:Connect(function()
+		focusedFramingBox = tb
+	end)
+	tb.FocusLost:Connect(function()
+		if syncingBoxes then
+			return
+		end
+		if focusedFramingBox == tb then
+			focusedFramingBox = nil
+		end
+		if active then
+			commitFramingBox(tb)
+		end
+	end)
+end
+
+targetBox.FocusLost:Connect(function()
+	if not active then
+		readSettingsFromUI()
+	end
+end)
+animBox.FocusLost:Connect(function()
+	if not active then
+		readSettingsFromUI()
+	end
+end)
+
+toggleBtn.Click:Connect(function()
+	widget.Enabled = not widget.Enabled
+	if widget.Enabled then
+		plugin:Activate(true)
+		refreshWarn()
+	end
+end)
+
+-- ── keys ───────────────────────────────────────────────────────────
+local HOLD_KEYS = {
+	[Enum.KeyCode.E] = true,
+	[Enum.KeyCode.D] = true,
+	[Enum.KeyCode.A] = true,
+	[Enum.KeyCode.S] = true,
+	[Enum.KeyCode.Z] = true,
+	[Enum.KeyCode.X] = true,
+	[Enum.KeyCode.R] = true,
+	[Enum.KeyCode.F] = true,
+	[Enum.KeyCode.N] = true,
+	[Enum.KeyCode.M] = true,
+	[Enum.KeyCode.K] = true,
+	[Enum.KeyCode.L] = true,
+}
+
+stepHold = function(key)
+	if not orbit then
+		return
+	end
+	if key == Enum.KeyCode.E then
+		orbit.height = math.min(orbit.height + Config.HeightStep, Config.HeightMax)
+	elseif key == Enum.KeyCode.D then
+		orbit.height = math.max(orbit.height - Config.HeightStep, Config.HeightMin)
+	elseif key == Enum.KeyCode.A then
+		orbit.pivot = math.max(orbit.pivot - Config.PivotStep, Config.PivotMin)
+	elseif key == Enum.KeyCode.S then
+		orbit.pivot = math.min(orbit.pivot + Config.PivotStep, Config.PivotMax)
+	elseif key == Enum.KeyCode.Z then
+		orbit.depth = math.max(orbit.depth - Config.PivotStep, Config.DepthMin)
+	elseif key == Enum.KeyCode.X then
+		orbit.depth = math.min(orbit.depth + Config.PivotStep, Config.DepthMax)
+	elseif key == Enum.KeyCode.R then
+		orbit.distance = math.max(orbit.distance - Config.ZoomStep, Config.ZoomMin)
+	elseif key == Enum.KeyCode.F then
+		orbit.distance = math.min(orbit.distance + Config.ZoomStep, Config.ZoomMax)
+	elseif key == Enum.KeyCode.N and pose then
+		PoseAnimation.nudgeTime(pose, -Config.AnimStep)
+	elseif key == Enum.KeyCode.M and pose then
+		PoseAnimation.nudgeTime(pose, Config.AnimStep)
+	elseif key == Enum.KeyCode.K then
+		CameraOrbit.nudgeAngle(orbit, -1)
+	elseif key == Enum.KeyCode.L then
+		CameraOrbit.nudgeAngle(orbit, 1)
+	end
+end
+
+local function step(key)
+	if not orbit then
+		return
+	end
+	if key == Enum.KeyCode.W then
+		CameraOrbit.flip(orbit)
+	elseif HOLD_KEYS[key] then
+		stepHold(key)
+	elseif key == Enum.KeyCode.H and pose then
+		PoseAnimation.setSequence(pose, pose.index - 1)
+	elseif key == Enum.KeyCode.J and pose then
+		PoseAnimation.setSequence(pose, pose.index + 1)
+	elseif key == Enum.KeyCode.O then
+		CameraOrbit.togglePivot(orbit)
+		setStatus(orbit.showPivot and "Pivot ON" or "Pivot OFF")
+		return
+	elseif key == Enum.KeyCode.P then
+		if previewing then
+			stopPreview()
+		else
+			startPreview()
+		end
+		return
+	elseif key == Enum.KeyCode.Space then
+		if previewing then
+			paused = not paused
+		end
+		return
+	elseif key == Enum.KeyCode.Q then
+		task.spawn(captureFrames, false)
+		return
+	elseif key == Enum.KeyCode.C then
+		task.spawn(captureFrames, true)
+		return
+	else
+		return
+	end
+	applyOrbit(true)
+end
+
+startCamLock = function()
+	if camLockConn then
+		camLockConn:Disconnect()
+	end
+	holdAccum = 0
+	camLockConn = RunService.RenderStepped:Connect(function(dt)
+		if not active or not orbit or capturing then
+			return
+		end
+		applyOrbit(false)
+		if focusedFramingBox or previewing then
+			return
+		end
+		local any = false
+		for code in keyDown do
+			if HOLD_KEYS[code] then
+				any = true
+				break
+			end
+		end
+		if not any then
+			holdAccum = 0
+			return
+		end
+		holdAccum += dt
+		local moved = false
+		while holdAccum >= HOLD_INTERVAL do
+			holdAccum -= HOLD_INTERVAL
+			for code in keyDown do
+				if HOLD_KEYS[code] then
+					stepHold(code)
+					moved = true
+				end
+			end
+		end
+		if moved then
+			syncFramingBoxes()
+		end
+	end)
+end
+
+stopCamLock = function()
+	if camLockConn then
+		camLockConn:Disconnect()
+		camLockConn = nil
+	end
+	holdAccum = 0
+	table.clear(keyDown)
+end
+
+local KEYS = {
+	[Enum.KeyCode.W] = true,
+	[Enum.KeyCode.E] = true,
+	[Enum.KeyCode.D] = true,
+	[Enum.KeyCode.A] = true,
+	[Enum.KeyCode.S] = true,
+	[Enum.KeyCode.Z] = true,
+	[Enum.KeyCode.X] = true,
+	[Enum.KeyCode.R] = true,
+	[Enum.KeyCode.F] = true,
+	[Enum.KeyCode.N] = true,
+	[Enum.KeyCode.M] = true,
+	[Enum.KeyCode.H] = true,
+	[Enum.KeyCode.J] = true,
+	[Enum.KeyCode.K] = true,
+	[Enum.KeyCode.L] = true,
+	[Enum.KeyCode.O] = true,
+	[Enum.KeyCode.P] = true,
+	[Enum.KeyCode.Space] = true,
+	[Enum.KeyCode.Q] = true,
+	[Enum.KeyCode.C] = true,
+}
+
+UIS.InputBegan:Connect(function(input, gameProcessed)
+	if capturing or not active or gameProcessed or focusedFramingBox then
+		return
+	end
+	if input.UserInputType ~= Enum.UserInputType.Keyboard then
+		return
+	end
+	local code = input.KeyCode
+	if not KEYS[code] or keyDown[code] then
+		return
+	end
+	keyDown[code] = true
+	if previewing and code ~= Enum.KeyCode.P and code ~= Enum.KeyCode.Space then
+		return
+	end
+	step(code)
+end)
+
+UIS.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Keyboard then
+		keyDown[input.KeyCode] = nil
+	end
+end)
+
+plugin.Unloading:Connect(function()
+	if active then
+		exitSession()
+	end
+	Config.save(plugin)
+end)
+
+refreshWarn()
+Config.log(nil, "loaded")
