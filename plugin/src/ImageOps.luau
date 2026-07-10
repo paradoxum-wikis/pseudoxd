@@ -117,19 +117,33 @@ function ImageOps.packGrid(frames, cropPad)
 			error("oneshot: no opaque pixels after matte")
 		end
 		minV, maxV = padBounds(minV, maxV)
-		local cropSize = maxV - minV
-		local cropped = ImageOps.crop(frames[1], minV, maxV)
+		local w, h = maxV.X - minV.X, maxV.Y - minV.Y
+		local side = math.max(w, h)
+		local ox, oy = (side - w) // 2, (side - h) // 2
+		local x, y = minV.X - ox, minV.Y - oy
+		local out
+		if x >= 0 and y >= 0 and x + side <= captureSize.X and y + side <= captureSize.Y then
+			out = ImageOps.crop(frames[1], Vector2.new(x, y), Vector2.new(x + side, y + side))
+		else
+			out = AssetService:CreateEditableImage({ Size = Vector2.new(side, side) })
+			out:WritePixelsBuffer(
+				Vector2.new(ox, oy),
+				Vector2.new(w, h),
+				frames[1]:ReadPixelsBuffer(minV, Vector2.new(w, h))
+			)
+		end
 		log(string.format(
-			"oneshot capture %dx%d crop %dx%d",
+			"oneshot capture %dx%d crop %dx%d square %d",
 			captureSize.X,
 			captureSize.Y,
-			cropSize.X,
-			cropSize.Y
+			w,
+			h,
+			side
 		))
-		return cropped, 1, 1, math.max(cropSize.X, cropSize.Y), {
+		return out, 1, 1, side, {
 			capture = captureSize,
-			crop = cropSize,
-			cell = math.max(cropSize.X, cropSize.Y),
+			crop = Vector2.new(w, h),
+			cell = side,
 		}
 	end
 
