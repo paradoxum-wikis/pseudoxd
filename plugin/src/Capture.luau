@@ -6,7 +6,7 @@ local RunService = game:GetService("RunService")
 local Config = require(assert(script.Parent):WaitForChild("Config") :: ModuleScript)
 local Capture = {}
 
-local MAX_EI = 2047 -- CreateEditableImage requires size < 2048
+local MAX_EI = 2048 -- CreateEditableImage requires size =< 2048
 					-- They might change this in the future
 
 local function log(...)
