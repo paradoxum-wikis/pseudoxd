@@ -117,11 +117,20 @@ function ImageOps.packGrid(frames, cropPad)
 			error("oneshot: no opaque pixels after matte")
 		end
 		minV, maxV = padBounds(minV, maxV)
-		local cropped = ImageOps.crop(frames[1], minV, maxV)
-		local cell = ImageOps.fitCell(cropped, cs)
 		local cropSize = maxV - minV
-		cropped:Destroy()
-		return cell, 1, 1, cs, { capture = captureSize, crop = cropSize, cell = cs }
+		local cropped = ImageOps.crop(frames[1], minV, maxV)
+		log(string.format(
+			"oneshot capture %dx%d crop %dx%d",
+			captureSize.X,
+			captureSize.Y,
+			cropSize.X,
+			cropSize.Y
+		))
+		return cropped, 1, 1, math.max(cropSize.X, cropSize.Y), {
+			capture = captureSize,
+			crop = cropSize,
+			cell = math.max(cropSize.X, cropSize.Y),
+		}
 	end
 
 	if n ~= GRID_FRAMES then
