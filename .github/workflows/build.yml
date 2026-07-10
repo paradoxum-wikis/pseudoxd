@@ -9,9 +9,9 @@ jobs:
         steps:
             - uses: actions/checkout@v7
             - uses: dtolnay/rust-toolchain@stable
-
-            - name: Install Rojo
-              run: cargo install rojo --version ^7
+            - uses: taiki-e/install-action@v2
+              with:
+                  tool: rojo
 
             - name: Build plugin
               shell: pwsh
