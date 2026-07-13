@@ -707,6 +707,7 @@ local function captureFrames(oneShot)
 				frames,
 				Capture.frame({
 					lightingMode = Config.LightingMode,
+					cropPad = oneShot and Config.CropPad,
 					placeBackdrop = function(backdrop)
 						CameraOrbit.setFrame(orbit, fi, backdrop)
 					end,
@@ -715,11 +716,17 @@ local function captureFrames(oneShot)
 		end
 
 		setStatus("Packing...")
-		local sheet, cols, rows, cellPx = ImageOps.packGrid(frames, Config.CropPad)
-		for _, img in frames do
-			img:Destroy()
+		local sheet, cols, rows, cellPx
+		if oneShot then
+			sheet = table.remove(frames, 1)
+			cols, rows, cellPx = 1, 1, sheet.Size.X
+		else
+			sheet, cols, rows, cellPx = ImageOps.packGrid(frames, Config.CropPad)
+			for _, img in frames do
+				img:Destroy()
+			end
+			table.clear(frames)
 		end
-		table.clear(frames)
 
 		local folder = Export.outputFolder(Config.OutputFolderName)
 		local name = (oneShot or n == 1) and string.format("oneshot_%02d", startFrame) or "spritesheet"

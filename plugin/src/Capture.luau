@@ -7,7 +7,8 @@ local Config = require(assert(script.Parent):WaitForChild("Config") :: ModuleScr
 local Capture = {}
 
 local MAX_EI = 2048 -- CreateEditableImage requires size =< 2048
-					-- They might change this in the future
+                    -- They might change this in the future
+local MARGIN, ALPHA_CUT = 3, 0.04
 
 local function log(...)
 	Config.log("capture", ...)
@@ -38,7 +39,7 @@ local function clampToEditableMax(img)
 	return out
 end
 
-local function screenshot()
+local function screenshot(native)
 	local uri
 	local done = false
 	CaptureService:CaptureScreenshot(function(contentUri)
@@ -55,7 +56,8 @@ local function screenshot()
 	if not uri then
 		error("screenshot returned no content", 0)
 	end
-	return clampToEditableMax(AssetService:CreateEditableImageAsync(Content.fromUri(uri)))
+	local img = AssetService:CreateEditableImageAsync(Content.fromUri(uri))
+	return native and img or clampToEditableMax(img)
 end
 
 local function waitRender()
@@ -135,8 +137,6 @@ local function reverseBlend(onBlack, onWhite, onBeauty)
 		error(string.format("B/W plates not separable (B~%d W~%d)", (bbR + bbG + bbB) // 3, (wbR + wbG + wbB) // 3), 0)
 	end
 
-	local MARGIN, ALPHA_CUT = 3, 0.04
-
 	for i = 0, n - 1 do
 		local o = i * 4
 		local br = buffer.readu8(bBuf, o)
@@ -183,6 +183,93 @@ local function reverseBlend(onBlack, onWhite, onBeauty)
 	local result = AssetService:CreateEditableImage({ Size = size })
 	result:WritePixelsBuffer(Vector2.zero, size, out)
 	return result
+end
+
+local function imagePlateRGB(img)
+	local size = img.Size
+	local top = img:ReadPixelsBuffer(Vector2.zero, Vector2.new(size.X, 1))
+	local bottom = img:ReadPixelsBuffer(Vector2.new(0, size.Y - 1), Vector2.new(size.X, 1))
+	local last = (size.X - 1) * 4
+	local r = buffer.readu8(top, 0) + buffer.readu8(top, last) + buffer.readu8(bottom, 0) + buffer.readu8(bottom, last)
+	local g = buffer.readu8(top, 1) + buffer.readu8(top, last + 1) + buffer.readu8(bottom, 1) + buffer.readu8(bottom, last + 1)
+	local b = buffer.readu8(top, 2) + buffer.readu8(top, last + 2) + buffer.readu8(bottom, 2) + buffer.readu8(bottom, last + 2)
+	return r // 4, g // 4, b // 4
+end
+
+local function cropMatteSources(onBlack, onWhite, onBeauty, pad)
+	local size = onBlack.Size
+	local w, h = size.X, size.Y
+	local bBuf = onBlack:ReadPixelsBuffer(Vector2.zero, size)
+	local wBuf = onWhite:ReadPixelsBuffer(Vector2.zero, size)
+	local bbR, bbG, bbB = plateRGB(bBuf, w, h)
+	local wbR, wbG, wbB = plateRGB(wBuf, w, h)
+	local spanR = math.max(1, wbR - bbR)
+	local spanG = math.max(1, wbG - bbG)
+	local spanB = math.max(1, wbB - bbB)
+	local minX, minY, maxX, maxY = w, h, -1, -1
+
+	for y = 0, h - 1 do
+		local row = y * w
+		for x = 0, w - 1 do
+			local o = (row + x) * 4
+			local br, bg, bb = buffer.readu8(bBuf, o), buffer.readu8(bBuf, o + 1), buffer.readu8(bBuf, o + 2)
+			local wr, wg, wb = buffer.readu8(wBuf, o), buffer.readu8(wBuf, o + 1), buffer.readu8(wBuf, o + 2)
+			if
+				math.abs(br - bbR) > MARGIN
+				or math.abs(bg - bbG) > MARGIN
+				or math.abs(bb - bbB) > MARGIN
+				or math.abs(wr - wbR) > MARGIN
+				or math.abs(wg - wbG) > MARGIN
+				or math.abs(wb - wbB) > MARGIN
+			then
+				local a = math.max(
+					math.clamp((wbR - wr + br - bbR) / spanR, 0, 1),
+					math.clamp((wbG - wg + bg - bbG) / spanG, 0, 1),
+					math.clamp((wbB - wb + bb - bbB) / spanB, 0, 1)
+				)
+				if a >= ALPHA_CUT then
+					if x < minX then minX = x end
+					if y < minY then minY = y end
+					if x > maxX then maxX = x end
+					if y > maxY then maxY = y end
+				end
+			end
+		end
+	end
+	if maxX < 0 then
+		error("oneshot: no opaque pixels after matte", 0)
+	end
+
+	minX = math.max(0, minX - pad)
+	minY = math.max(0, minY - pad)
+	maxX = math.min(w - 1, maxX + pad)
+	maxY = math.min(h - 1, maxY + pad)
+	local cropW, cropH = maxX - minX + 1, maxY - minY + 1
+	local side = math.max(cropW, cropH)
+	local squareX = minX - (side - cropW) // 2
+	local squareY = minY - (side - cropH) // 2
+	local outSide = math.min(side, MAX_EI)
+	local outSize = Vector2.new(outSide, outSide)
+	local pivot = Vector2.new(squareX + side * 0.5, squareY + side * 0.5)
+	local scale = Vector2.one * (outSide / side)
+
+	local function crop(img, r, g, b)
+		local out = AssetService:CreateEditableImage({ Size = outSize })
+		out:DrawRectangle(Vector2.zero, outSize, Color3.fromRGB(r, g, b), 0, Enum.ImageCombineType.Overwrite)
+		out:DrawImageTransformed(outSize * 0.5, scale, 0, img, {
+			PivotPoint = pivot,
+			SamplingMode = Enum.ResamplerMode.Default,
+			CombineType = Enum.ImageCombineType.Overwrite,
+		})
+		return out
+	end
+
+	local cbR, cbG, cbB = bbR, bbG, bbB
+	if onBeauty then
+		cbR, cbG, cbB = imagePlateRGB(onBeauty)
+	end
+	log(string.format("oneshot capture %dx%d crop %dx%d square %d output %d", w, h, cropW, cropH, side, outSide))
+	return crop(onBlack, bbR, bbG, bbB), crop(onWhite, wbR, wbG, wbB), onBeauty and crop(onBeauty, cbR, cbG, cbB)
 end
 
 local function applyPlatePurity()
@@ -283,10 +370,12 @@ function Capture.frame(opts)
 	local lightingMode = opts.lightingMode or "KeepEnvironment"
 	local placeBackdrop = opts.placeBackdrop
 	local useBeauty = lightingMode ~= "Flat"
-	log("frame", lightingMode)
+	local cropPad = opts.cropPad
+	log("frame", lightingMode, cropPad and "native crop" or "editable clamp")
 
 	local flatSaved = lightingMode == "Flat" and applyFlat() or nil
 	local beauty, onBlack, onWhite, result
+	local cropBeauty, cropBlack, cropWhite
 	local backdrop, puritySaved
 
 	local ok, err = pcall(function()
@@ -302,19 +391,24 @@ function Capture.frame(opts)
 		if useBeauty then
 			Capture.setPlateColor(backdrop, Color3.new(0, 0, 0))
 			waitRender()
-			beauty = screenshot()
+			beauty = screenshot(cropPad)
 		end
 
 		puritySaved = applyPlatePurity()
 		Capture.setPlateColor(backdrop, Color3.new(0, 0, 0))
 		waitRender()
-		onBlack = screenshot()
+		onBlack = screenshot(cropPad)
 
 		Capture.setPlateColor(backdrop, Color3.new(1, 1, 1))
 		waitRender()
-		onWhite = screenshot()
+		onWhite = screenshot(cropPad)
 
-		result = reverseBlend(onBlack, onWhite, beauty)
+		if cropPad then
+			cropBlack, cropWhite, cropBeauty = cropMatteSources(onBlack, onWhite, beauty, cropPad)
+			result = reverseBlend(cropBlack, cropWhite, cropBeauty)
+		else
+			result = reverseBlend(onBlack, onWhite, beauty)
+		end
 	end)
 
 	if beauty then
@@ -325,6 +419,15 @@ function Capture.frame(opts)
 	end
 	if onWhite then
 		onWhite:Destroy()
+	end
+	if cropBeauty then
+		cropBeauty:Destroy()
+	end
+	if cropBlack then
+		cropBlack:Destroy()
+	end
+	if cropWhite then
+		cropWhite:Destroy()
 	end
 	if backdrop then
 		backdrop:Destroy()
