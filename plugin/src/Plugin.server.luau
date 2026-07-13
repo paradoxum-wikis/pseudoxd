@@ -32,7 +32,37 @@ local capturing, previewing, paused = false, false, false
 local previewConn, camLockConn
 local keyDown, holdAccum = {}, 0
 local HOLD_INTERVAL = 0.07
-local focusedFramingBox, syncingBoxes = nil, false
+local focusedFramingBox, syncingBoxes, rebinding = nil, false, nil
+local keyChips, actionForKey, keyCapture = {}, {}, nil
+
+local function setKeyChipText(action, text)
+	for _, chip in keyChips[action] do
+		chip.Text = text
+	end
+end
+
+local function refreshKeybinds()
+	table.clear(actionForKey)
+	for action, name in Config.Keybinds do
+		local code = Enum.KeyCode[name]
+		actionForKey[code] = action
+		setKeyChipText(action, UIS:GetStringForKeyCode(code, Enum.KeyCodeStringFormat.Abbreviated))
+	end
+end
+
+local function setKeybind(action, code)
+	local old = Config.Keybinds[action]
+	for other, name in Config.Keybinds do
+		if other ~= action and name == code.Name then
+			Config.Keybinds[other] = old
+			break
+		end
+	end
+	Config.Keybinds[action] = code.Name
+	table.clear(keyDown)
+	refreshKeybinds()
+	Config.save(plugin)
+end
 
 local PREVIEW_BG = {
 	{ name = "Gray", color = Color3.fromRGB(48, 48, 52) },
@@ -173,44 +203,60 @@ local function smallBtn(parent, text, width)
 	return b
 end
 
-local function keyChip(parent, keyText)
-	local chip = Instance.new("Frame")
+local function trackKeyChip(action, chip)
+	local chips = keyChips[action]
+	if chips then
+		table.insert(chips, chip)
+	else
+		keyChips[action] = { chip }
+	end
+end
+
+local function keyChip(parent, action)
+	local chip = Instance.new("TextLabel")
 	chip.Size = UDim2.fromOffset(0, 20)
 	chip.AutomaticSize = Enum.AutomaticSize.X
+	chip.Font = Enum.Font.GothamMedium
+	chip.TextSize = 11
+	chip.Text = Config.Keybinds[action]
 	chip.Parent = parent
 	Instance.new("UICorner", chip).CornerRadius = UDim.new(0, 3)
 	strokeBorder(chip)
 	bindTheme(chip, "BackgroundColor3", Enum.StudioStyleGuideColor.CheckedFieldBackground)
-
-	local padChip = Instance.new("UIPadding")
-	padChip.PaddingLeft = UDim.new(0, 6)
-	padChip.PaddingRight = UDim.new(0, 6)
-	padChip.Parent = chip
-
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.Size = UDim2.fromOffset(0, 20)
-	t.AutomaticSize = Enum.AutomaticSize.X
-	t.Font = Enum.Font.GothamMedium
-	t.TextSize = 11
-	t.Text = keyText
-	t.Parent = chip
-	bindTheme(t, "TextColor3", Enum.StudioStyleGuideColor.MainText)
-	return chip
+	bindTheme(chip, "TextColor3", Enum.StudioStyleGuideColor.MainText)
+	local inset = Instance.new("UIPadding")
+	inset.PaddingLeft = UDim.new(0, 6)
+	inset.PaddingRight = UDim.new(0, 6)
+	inset.Parent = chip
+	trackKeyChip(action, chip)
 end
 
-local function field(parent, name, keys, order)
+local function keybindButton(parent, action)
+	local bind = smallBtn(parent, Config.Keybinds[action], 90)
+	trackKeyChip(action, bind)
+	bind.MouseButton1Click:Connect(function()
+		if rebinding then
+			setKeyChipText(rebinding, Config.Keybinds[rebinding])
+		end
+		keyCapture.Text = ""
+		rebinding = action
+		setKeyChipText(action, "Press key")
+		keyCapture:CaptureFocus()
+	end)
+end
+
+local function field(parent, name, actions, order)
 	local r = row(parent, order)
 	local lb = label(r, name, 0, "main")
 	lb.Size = UDim2.new(0, 72, 1, 0)
 	local tb = textBox(r, "", 72)
-	for _, k in keys do
-		keyChip(r, k)
+	for _, action in actions do
+		keyChip(r, action)
 	end
 	return tb
 end
 
-local function actionButton(parent, text, key, order)
+local function actionButton(parent, text, action, order)
 	local r = row(parent, order)
 	local b = Instance.new("TextButton")
 	b.Size = UDim2.new(0, 0, 0, 28)
@@ -225,7 +271,7 @@ local function actionButton(parent, text, key, order)
 	local flex = Instance.new("UIFlexItem")
 	flex.FlexMode = Enum.UIFlexMode.Fill
 	flex.Parent = b
-	keyChip(r, key)
+	keyChip(r, action)
 	return b
 end
 
@@ -290,13 +336,13 @@ local bgHint = label(bgSection, "", 2, "dim", 11)
 local frameHdr = label(scroll, "Framing", 11, "header", 12)
 frameHdr.Font = Enum.Font.GothamBold
 
-local heightBox = field(scroll, "Height", { "E", "D" }, 12)
-local pivotBox = field(scroll, "Pivot", { "A", "S" }, 13)
-local depthBox = field(scroll, "Depth", { "Z", "X" }, 14)
-local zoomBox = field(scroll, "Zoom", { "R", "F" }, 15)
-local frameBox = field(scroll, "Frame", { "K", "L" }, 16)
-local clipBox = field(scroll, "Clip", { "H", "J" }, 17)
-local animTimeBox = field(scroll, "Animation time", { "N", "M" }, 18)
+local heightBox = field(scroll, "Height", { "HeightUp", "HeightDown" }, 12)
+local pivotBox = field(scroll, "Pivot", { "PivotLeft", "PivotRight" }, 13)
+local depthBox = field(scroll, "Depth", { "DepthBack", "DepthForward" }, 14)
+local zoomBox = field(scroll, "Zoom", { "ZoomIn", "ZoomOut" }, 15)
+local frameBox = field(scroll, "Frame", { "FrameBack", "FrameForward" }, 16)
+local clipBox = field(scroll, "Clip", { "ClipBack", "ClipForward" }, 17)
+local animTimeBox = field(scroll, "Animation time", { "AnimBack", "AnimForward" }, 18)
 heightBox.Text, pivotBox.Text, depthBox.Text = "0", "0", "0"
 zoomBox.Text, frameBox.Text, animTimeBox.Text = tostring(Config.Distance), "1", "0"
 clipBox.Text = "1"
@@ -305,19 +351,19 @@ local poseLbl = label(scroll, "Clip name", 19, "dim", 12)
 
 local extraKeys = row(scroll, 20)
 label(extraKeys, "Also", 0, "dim").Size = UDim2.new(0, 40, 1, 0)
-keyChip(extraKeys, "W")
+keyChip(extraKeys, "Flip")
 label(extraKeys, "flip", 0, "dim").Size = UDim2.new(0, 28, 1, 0)
-keyChip(extraKeys, "O")
+keyChip(extraKeys, "TogglePivot")
 label(extraKeys, "pivot", 0, "dim").Size = UDim2.new(0, 36, 1, 0)
-keyChip(extraKeys, "Space")
+keyChip(extraKeys, "Pause")
 label(extraKeys, "pause", 0, "dim").Size = UDim2.new(0, 40, 1, 0)
 
 local captureHdr = label(scroll, "Capture", 21, "header", 12)
 captureHdr.Font = Enum.Font.GothamBold
 
-local oneBtn = actionButton(scroll, "Capture one", "C", 22)
-local allBtn = actionButton(scroll, "Capture all", "Q", 23)
-local previewBtn = actionButton(scroll, "Preview", "P", 24)
+local oneBtn = actionButton(scroll, "Capture one", "CaptureOne", 22)
+local allBtn = actionButton(scroll, "Capture all", "CaptureAll", 23)
+local previewBtn = actionButton(scroll, "Preview", "Preview", 24)
 
 local statusLbl = label(scroll, "Ready", 25, "dim", 12)
 
@@ -328,7 +374,107 @@ local debugRow = row(scroll, 27)
 label(debugRow, "Debug logs", 0, "main").Size = UDim2.new(0, 90, 1, 0)
 local debugBtn = smallBtn(debugRow, Config.DebugLogs and "On" or "Off", 64)
 
-local clearSettingsBtn = button(scroll, "Clear all settings", 28)
+local keybindBtn = button(scroll, "Change keybinds", 28)
+local keybindSection = Instance.new("Frame")
+keybindSection.BackgroundTransparency = 1
+keybindSection.Size = UDim2.new(1, 0, 0, 0)
+keybindSection.AutomaticSize = Enum.AutomaticSize.Y
+keybindSection.LayoutOrder = 29
+keybindSection.Visible = false
+keybindSection.Parent = scroll
+list(keybindSection, 4)
+label(keybindSection, "Click a binding, then press a key. Esc cancels.", 0, "dim", 11)
+
+keyCapture = Instance.new("TextBox")
+keyCapture.Size = UDim2.fromOffset(1, 1)
+keyCapture.Position = UDim2.fromOffset(-2, -2)
+keyCapture.BackgroundTransparency = 1
+keyCapture.TextTransparency = 1
+keyCapture.Parent = widget
+
+local keyCodeForText = { [" "] = Enum.KeyCode.Space }
+for _, code in Enum.KeyCode:GetEnumItems() do
+	local text = UIS:GetStringForKeyCode(code)
+	if utf8.len(text) == 1 then
+		local char = string.lower(text)
+		if not keyCodeForText[char] then
+			keyCodeForText[char] = code
+		end
+	end
+end
+
+local function finishKeybind(code)
+	local action = rebinding
+	rebinding = nil
+	if code then
+		setKeybind(action, code)
+	else
+		refreshKeybinds()
+	end
+	keyCapture:ReleaseFocus()
+end
+
+keyCapture:GetPropertyChangedSignal("Text"):Connect(function()
+	if rebinding and keyCapture.Text ~= "" then
+		local code = keyCodeForText[string.lower(keyCapture.Text)]
+		if code then
+			finishKeybind(code)
+		end
+	end
+end)
+keyCapture.InputBegan:Connect(function(input)
+	if not rebinding or input.UserInputType ~= Enum.UserInputType.Keyboard then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.Escape then
+		finishKeybind(nil)
+	elseif input.KeyCode ~= Enum.KeyCode.Unknown then
+		finishKeybind(input.KeyCode)
+	end
+end)
+keyCapture.FocusLost:Connect(function()
+	if rebinding then
+		rebinding = nil
+		refreshKeybinds()
+	end
+end)
+
+for i, binding in {
+	{ "Height up", "HeightUp" },
+	{ "Height down", "HeightDown" },
+	{ "Pivot left", "PivotLeft" },
+	{ "Pivot right", "PivotRight" },
+	{ "Depth back", "DepthBack" },
+	{ "Depth forward", "DepthForward" },
+	{ "Zoom in", "ZoomIn" },
+	{ "Zoom out", "ZoomOut" },
+	{ "Frame back", "FrameBack" },
+	{ "Frame forward", "FrameForward" },
+	{ "Clip back", "ClipBack" },
+	{ "Clip forward", "ClipForward" },
+	{ "Animation back", "AnimBack" },
+	{ "Animation forward", "AnimForward" },
+	{ "Flip", "Flip" },
+	{ "Toggle pivot", "TogglePivot" },
+	{ "Preview", "Preview" },
+	{ "Pause", "Pause" },
+	{ "Capture one", "CaptureOne" },
+	{ "Capture all", "CaptureAll" },
+} do
+	local bindingRow = row(keybindSection, i)
+	label(bindingRow, binding[1], 0, "main").Size = UDim2.new(0, 170, 1, 0)
+	keybindButton(bindingRow, binding[2])
+end
+refreshKeybinds()
+
+keybindBtn.MouseButton1Click:Connect(function()
+	keybindSection.Visible = not keybindSection.Visible
+	if not keybindSection.Visible then
+		keyCapture:ReleaseFocus()
+	end
+end)
+
+local clearSettingsBtn = button(scroll, "Clear all settings", 30)
 
 -- epilepsy
 local notice = Instance.new("Frame")
@@ -816,6 +962,7 @@ clearSettingsBtn.MouseButton1Click:Connect(function()
 		return
 	end
 	Config.clearAll(plugin)
+	refreshKeybinds()
 	targetBox.Text = Config.TargetName
 	animBox.Text = Config.AnimName
 	debugBtn.Text = "Off"
@@ -884,84 +1031,84 @@ toggleBtn.Click:Connect(function()
 end)
 
 -- keys
-local HOLD_KEYS = {
-	[Enum.KeyCode.E] = true,
-	[Enum.KeyCode.D] = true,
-	[Enum.KeyCode.A] = true,
-	[Enum.KeyCode.S] = true,
-	[Enum.KeyCode.Z] = true,
-	[Enum.KeyCode.X] = true,
-	[Enum.KeyCode.R] = true,
-	[Enum.KeyCode.F] = true,
-	[Enum.KeyCode.N] = true,
-	[Enum.KeyCode.M] = true,
-	[Enum.KeyCode.K] = true,
-	[Enum.KeyCode.L] = true,
+local HOLD_ACTIONS = {
+	HeightUp = true,
+	HeightDown = true,
+	PivotLeft = true,
+	PivotRight = true,
+	DepthBack = true,
+	DepthForward = true,
+	ZoomIn = true,
+	ZoomOut = true,
+	AnimBack = true,
+	AnimForward = true,
+	FrameBack = true,
+	FrameForward = true,
 }
 
-stepHold = function(key)
+stepHold = function(action)
 	if not orbit then
 		return
 	end
-	if key == Enum.KeyCode.E then
+	if action == "HeightUp" then
 		orbit.height = math.min(orbit.height + Config.HeightStep, Config.HeightMax)
-	elseif key == Enum.KeyCode.D then
+	elseif action == "HeightDown" then
 		orbit.height = math.max(orbit.height - Config.HeightStep, Config.HeightMin)
-	elseif key == Enum.KeyCode.A then
+	elseif action == "PivotLeft" then
 		orbit.pivot = math.max(orbit.pivot - Config.PivotStep, Config.PivotMin)
-	elseif key == Enum.KeyCode.S then
+	elseif action == "PivotRight" then
 		orbit.pivot = math.min(orbit.pivot + Config.PivotStep, Config.PivotMax)
-	elseif key == Enum.KeyCode.Z then
+	elseif action == "DepthBack" then
 		orbit.depth = math.max(orbit.depth - Config.PivotStep, Config.DepthMin)
-	elseif key == Enum.KeyCode.X then
+	elseif action == "DepthForward" then
 		orbit.depth = math.min(orbit.depth + Config.PivotStep, Config.DepthMax)
-	elseif key == Enum.KeyCode.R then
+	elseif action == "ZoomIn" then
 		orbit.distance = math.max(orbit.distance - Config.ZoomStep, Config.ZoomMin)
-	elseif key == Enum.KeyCode.F then
+	elseif action == "ZoomOut" then
 		orbit.distance = math.min(orbit.distance + Config.ZoomStep, Config.ZoomMax)
-	elseif key == Enum.KeyCode.N and pose then
+	elseif action == "AnimBack" and pose then
 		PoseAnimation.nudgeTime(pose, -Config.AnimStep)
-	elseif key == Enum.KeyCode.M and pose then
+	elseif action == "AnimForward" and pose then
 		PoseAnimation.nudgeTime(pose, Config.AnimStep)
-	elseif key == Enum.KeyCode.K then
+	elseif action == "FrameBack" then
 		CameraOrbit.nudgeAngle(orbit, -1)
-	elseif key == Enum.KeyCode.L then
+	elseif action == "FrameForward" then
 		CameraOrbit.nudgeAngle(orbit, 1)
 	end
 end
 
-local function step(key)
+local function step(action)
 	if not orbit then
 		return
 	end
-	if key == Enum.KeyCode.W then
+	if action == "Flip" then
 		CameraOrbit.flip(orbit)
-	elseif HOLD_KEYS[key] then
-		stepHold(key)
-	elseif key == Enum.KeyCode.H and pose then
+	elseif HOLD_ACTIONS[action] then
+		stepHold(action)
+	elseif action == "ClipBack" and pose then
 		PoseAnimation.setSequence(pose, pose.index - 1)
-	elseif key == Enum.KeyCode.J and pose then
+	elseif action == "ClipForward" and pose then
 		PoseAnimation.setSequence(pose, pose.index + 1)
-	elseif key == Enum.KeyCode.O then
+	elseif action == "TogglePivot" then
 		CameraOrbit.togglePivot(orbit)
 		setStatus(orbit.showPivot and "Pivot ON" or "Pivot OFF")
 		return
-	elseif key == Enum.KeyCode.P then
+	elseif action == "Preview" then
 		if previewing then
 			stopPreview()
 		else
 			startPreview()
 		end
 		return
-	elseif key == Enum.KeyCode.Space then
+	elseif action == "Pause" then
 		if previewing then
 			paused = not paused
 		end
 		return
-	elseif key == Enum.KeyCode.Q then
+	elseif action == "CaptureAll" then
 		task.spawn(captureFrames, false)
 		return
-	elseif key == Enum.KeyCode.C then
+	elseif action == "CaptureOne" then
 		task.spawn(captureFrames, true)
 		return
 	else
@@ -984,8 +1131,8 @@ startCamLock = function()
 			return
 		end
 		local any = false
-		for code in keyDown do
-			if HOLD_KEYS[code] then
+		for action in keyDown do
+			if HOLD_ACTIONS[action] then
 				any = true
 				break
 			end
@@ -998,9 +1145,9 @@ startCamLock = function()
 		local moved = false
 		while holdAccum >= HOLD_INTERVAL do
 			holdAccum -= HOLD_INTERVAL
-			for code in keyDown do
-				if HOLD_KEYS[code] then
-					stepHold(code)
+			for action in keyDown do
+				if HOLD_ACTIONS[action] then
+					stepHold(action)
 					moved = true
 				end
 			end
@@ -1020,50 +1167,31 @@ stopCamLock = function()
 	table.clear(keyDown)
 end
 
-local KEYS = {
-	[Enum.KeyCode.W] = true,
-	[Enum.KeyCode.E] = true,
-	[Enum.KeyCode.D] = true,
-	[Enum.KeyCode.A] = true,
-	[Enum.KeyCode.S] = true,
-	[Enum.KeyCode.Z] = true,
-	[Enum.KeyCode.X] = true,
-	[Enum.KeyCode.R] = true,
-	[Enum.KeyCode.F] = true,
-	[Enum.KeyCode.N] = true,
-	[Enum.KeyCode.M] = true,
-	[Enum.KeyCode.H] = true,
-	[Enum.KeyCode.J] = true,
-	[Enum.KeyCode.K] = true,
-	[Enum.KeyCode.L] = true,
-	[Enum.KeyCode.O] = true,
-	[Enum.KeyCode.P] = true,
-	[Enum.KeyCode.Space] = true,
-	[Enum.KeyCode.Q] = true,
-	[Enum.KeyCode.C] = true,
-}
-
 UIS.InputBegan:Connect(function(input, gameProcessed)
-	if capturing or not active or gameProcessed or focusedFramingBox then
-		return
-	end
 	if input.UserInputType ~= Enum.UserInputType.Keyboard then
 		return
 	end
 	local code = input.KeyCode
-	if not KEYS[code] or keyDown[code] then
+	if capturing or not active or gameProcessed or focusedFramingBox then
 		return
 	end
-	keyDown[code] = true
-	if previewing and code ~= Enum.KeyCode.P and code ~= Enum.KeyCode.Space then
+	local action = actionForKey[code]
+	if not action or keyDown[action] then
 		return
 	end
-	step(code)
+	keyDown[action] = true
+	if previewing and action ~= "Preview" and action ~= "Pause" then
+		return
+	end
+	step(action)
 end)
 
 UIS.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Keyboard then
-		keyDown[input.KeyCode] = nil
+		local action = actionForKey[input.KeyCode]
+		if action then
+			keyDown[action] = nil
+		end
 	end
 end)
 

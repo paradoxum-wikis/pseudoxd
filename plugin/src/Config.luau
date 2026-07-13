@@ -1,3 +1,26 @@
+local DEFAULT_KEYBINDS = {
+	Flip = "W",
+	HeightUp = "E",
+	HeightDown = "D",
+	PivotLeft = "A",
+	PivotRight = "S",
+	DepthBack = "Z",
+	DepthForward = "X",
+	ZoomIn = "R",
+	ZoomOut = "F",
+	AnimBack = "N",
+	AnimForward = "M",
+	ClipBack = "H",
+	ClipForward = "J",
+	FrameBack = "K",
+	FrameForward = "L",
+	TogglePivot = "O",
+	Preview = "P",
+	Pause = "Space",
+	CaptureAll = "Q",
+	CaptureOne = "C",
+}
+
 local DEFAULTS = {
 	Rotations = 24,
 	CellSize = 409,
@@ -24,9 +47,11 @@ local DEFAULTS = {
 	OutputFolderName = "pseudoxd_output",
 	DebugLogs = false,
 	EpilepsyAccepted = false,
+	Keybinds = DEFAULT_KEYBINDS,
 }
 
 local Config = table.clone(DEFAULTS)
+Config.Keybinds = table.clone(DEFAULT_KEYBINDS)
 
 local KEYS = {
 	"CropPad",
@@ -36,13 +61,18 @@ local KEYS = {
 	"AnimName",
 	"DebugLogs",
 	"EpilepsyAccepted",
+	"Keybinds",
 }
 
 function Config.load(plugin)
 	for _, k in KEYS do
 		local v = plugin:GetSetting("pseudoxd_" .. k)
 		if v ~= nil then
-			Config[k] = v
+			if k == "Keybinds" then
+				Config.Keybinds = table.clone(v)
+			else
+				Config[k] = v
+			end
 		end
 	end
 	if Config.LightingMode ~= "KeepEnvironment" and Config.LightingMode ~= "Flat" and Config.LightingMode ~= "AutumnFalling" then
@@ -60,6 +90,7 @@ function Config.clearAll(plugin)
 	for k, v in DEFAULTS do
 		Config[k] = v
 	end
+	Config.Keybinds = table.clone(DEFAULT_KEYBINDS)
 	Config.save(plugin)
 end
 
