@@ -428,7 +428,7 @@ keyCapture.InputBegan:Connect(function(input)
 	end
 	if input.KeyCode == Enum.KeyCode.Escape then
 		finishKeybind(nil)
-	elseif input.KeyCode ~= Enum.KeyCode.Unknown then
+	elseif input.KeyCode ~= Enum.KeyCode.None then
 		finishKeybind(input.KeyCode)
 	end
 end)
