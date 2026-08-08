@@ -1,5 +1,6 @@
 local AssetService = game:GetService("AssetService")
 local CaptureService = game:GetService("CaptureService")
+local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 
@@ -285,7 +286,6 @@ local function applyPlatePurity()
 		if
 			child:IsA("Atmosphere")
 			or child:IsA("Clouds")
-			or child:IsA("Sky")
 			or child:IsA("DepthOfFieldEffect")
 			or child:IsA("BlurEffect")
 			or child:IsA("SunRaysEffect")
@@ -389,6 +389,10 @@ function Capture.frame(opts)
 		end
 
 		if useBeauty then
+			local sky = Lighting:FindFirstChildOfClass("Sky")
+			if sky then
+				pcall(ContentProvider.PreloadAsync, ContentProvider, { sky })
+			end
 			Capture.setPlateColor(backdrop, Color3.new(0, 0, 0))
 			waitRender()
 			beauty = screenshot(cropPad)

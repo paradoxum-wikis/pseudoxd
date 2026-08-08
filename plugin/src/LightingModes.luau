@@ -1,3 +1,4 @@
+local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 
 local LightingModes = {}
@@ -182,7 +183,7 @@ local function applyAutumn()
 	for k, v in AUTUMN_PROPS do
 		Lighting[k] = v
 	end
-	makeOwned("Sky", "pseudoxd_autumn_sky", AUTUMN_SKY)
+	local sky = makeOwned("Sky", "pseudoxd_autumn_sky", AUTUMN_SKY)
 	local bloom = makeOwned("BloomEffect", "pseudoxd_autumn_bloom", AUTUMN_BLOOM)
 	bloom.Enabled = true
 	local rays = makeOwned("SunRaysEffect", "pseudoxd_autumn_sunrays", AUTUMN_SUNRAYS)
@@ -193,6 +194,9 @@ local function applyAutumn()
 	dof.Enabled = false
 	dof.Parent = Lighting
 	table.insert(owned, dof)
+	task.spawn(function()
+		pcall(ContentProvider.PreloadAsync, ContentProvider, { sky })
+	end)
 end
 
 local function applyKeepOrFlat()
