@@ -17,6 +17,7 @@
 
 	&.pseudoxd {
 		left: 0;
+		.pi-item:has(&) { justify-content: center; }
 
 		img {
 			width: 500%;
