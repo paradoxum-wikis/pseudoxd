@@ -1,37 +1,156 @@
+local AnimationClipProvider = game:GetService("AnimationClipProvider")
+
+local Config = require(assert(script.Parent):WaitForChild("Config") :: ModuleScript)
+
 local PoseAnimation = {}
 
-local function buildJointMap(model)
-	local map = {}
-	for _, d in model:GetDescendants() do
-		if d:IsA("Bone") then
-			map[d.Name] = d
-		elseif d:IsA("Motor6D") and d.Part1 then
-			map[d.Part1.Name] = d
-		end
+local function debugLog(...)
+	Config.log("pose", ...)
+end
+
+local function nameMatches(name, animName)
+	if name == animName then
+		return true
 	end
-	return map
+	local ok, matched = pcall(string.match, name, "^" .. animName .. "%d+$")
+	return ok and matched ~= nil
+end
+
+local function resolveAnimator(model)
+	local existing = model:FindFirstChildWhichIsA("Animator", true)
+	if existing then
+		return existing, false, nil
+	end
+
+	local humanoid = model:FindFirstChildWhichIsA("Humanoid")
+	local parent = humanoid
+	local createdController = nil
+	if not parent then
+		local controller = model:FindFirstChildWhichIsA("AnimationController")
+		if not controller then
+			controller = Instance.new("AnimationController")
+			controller.Name = "pseudoxd_AnimationController"
+			controller.Parent = model
+			createdController = controller
+		end
+		parent = controller
+	end
+
+	local animator = Instance.new("Animator")
+	animator.Name = "pseudoxd_Animator"
+	animator.Parent = parent
+	return animator, true, createdController
 end
 
 function PoseAnimation.listSequences(model, animName)
 	local list = {}
 	for _, child in model:GetChildren() do
-		if child:IsA("AnimationClip") and (child.Name == animName or child.Name:match("^" .. animName .. "%d+$")) then
+		if child:IsA("AnimationClip") and nameMatches(child.Name, animName) then
 			table.insert(list, child)
 		end
+	end
+
+	if Config.DebugLogs then
+		local clips, animations = 0, 0
+		for _, d in model:GetDescendants() do
+			if d:IsA("AnimationClip") then
+				clips += 1
+			elseif d:IsA("Animation") then
+				animations += 1
+			end
+		end
+		local names = {}
+		for _, seq in list do
+			table.insert(names, seq.Name)
+		end
+		debugLog(
+			string.format(
+				"%s animName=%s clips=%d matched=%d [%s] assetAnims=%d",
+				model:GetFullName(),
+				tostring(animName),
+				clips,
+				#list,
+				table.concat(names, ", "),
+				animations
+			)
+		)
+	end
+
+	if #list == 0 then
+		warn(
+			"[pseudoxd:pose] 0 clips named '"
+				.. tostring(animName)
+				.. "' as direct children of "
+				.. model:GetFullName()
+				.. ". pseudoxd poses KeyframeSequence instances, not Animation asset refs."
+		)
 	end
 	return list
 end
 
+local function loadTrack(self, seq)
+	if not self.animator then
+		warn("[pseudoxd:pose] no Animator on " .. self.model:GetFullName())
+		return nil
+	end
+
+	local clone = seq:Clone()
+	if clone:IsA("KeyframeSequence") then
+		clone.Priority = Enum.AnimationPriority.Action
+	end
+	table.insert(self.clipClones, clone)
+
+	local ok, id = pcall(function()
+		return AnimationClipProvider:RegisterAnimationClip(clone)
+	end)
+	if not ok or type(id) ~= "string" or id == "" then
+		warn("[pseudoxd:pose] register failed", seq.ClassName, seq.Name, id)
+		return nil
+	end
+
+	local anim = Instance.new("Animation")
+	anim.Name = seq.Name
+	anim.AnimationId = id
+	anim.Parent = self.animator
+	table.insert(self.animations, anim)
+
+	local loadOk, track = pcall(function()
+		return self.animator:LoadAnimation(anim)
+	end)
+	if not loadOk then
+		warn("[pseudoxd:pose] LoadAnimation failed", seq.Name, track)
+		return nil
+	end
+	track.Priority = Enum.AnimationPriority.Action4
+	track.Looped = false
+	track:Play(0, 1, 0)
+	debugLog("loaded", seq.Name, id)
+	return track
+end
+
 function PoseAnimation.new(model, sequences)
+	local animator, createdAnimator, createdController = resolveAnimator(model)
 	local self = {
 		model = model,
 		sequences = sequences,
-		jointMap = buildJointMap(model),
-		scale = model:IsA("Model") and model:GetScale() or 1,
 		index = 1,
 		time = 0,
-		keyframes = {},
+		animator = animator,
+		createdAnimator = createdAnimator,
+		createdController = createdController,
+		tracks = {},
+		animations = {},
+		clipClones = {},
+		track = nil,
+		_loggedApply = nil,
 	}
+
+	debugLog("animator", animator and animator:GetFullName() or "nil")
+
+	for i, seq in sequences do
+		self.tracks[i] = loadTrack(self, seq)
+	end
+
 	if #sequences > 0 then
 		PoseAnimation.setSequence(self, 1)
 	end
@@ -39,62 +158,60 @@ function PoseAnimation.new(model, sequences)
 end
 
 function PoseAnimation.setSequence(self, index)
-	if #self.sequences == 0 then return end
+	if #self.sequences == 0 then
+		return
+	end
 	index = ((index - 1) % #self.sequences) + 1
 	self.index = index
-	local kfs = self.sequences[index]:GetKeyframes()
-	table.sort(kfs, function(a, b) return a.Time < b.Time end)
-	self.keyframes = kfs
-	self.time = math.clamp(self.time, 0, PoseAnimation.length(self))
+	self._loggedApply = nil
+
+	for i, track in self.tracks do
+		if track and i ~= index and track.IsPlaying then
+			track:Stop(0)
+		end
+	end
+	self.track = self.tracks[index]
+	if not self.track then
+		warn("[pseudoxd:pose] no loaded track for clip '" .. self.sequences[index].Name .. "'")
+		return
+	end
+
+	local length = PoseAnimation.length(self)
+	debugLog(string.format("clip[%d] %s length=%.3fs", index, self.sequences[index].Name, length))
+	self.time = math.clamp(self.time, 0, length)
 	PoseAnimation.apply(self)
 end
 
 function PoseAnimation.length(self)
-	return #self.keyframes > 0 and self.keyframes[#self.keyframes].Time or 0
+	return (self.track and self.track.Length) or 0
 end
 
 function PoseAnimation.apply(self)
-	local kfs = self.keyframes
-	if #kfs == 0 then return end
-
+	local track = self.track
+	if not track or not self.animator then
+		return
+	end
+	if not track.IsPlaying then
+		track:Play(0, 1, 0)
+	elseif track.Speed ~= 0 then
+		track:AdjustSpeed(0)
+	end
+	local len = PoseAnimation.length(self)
 	local t = self.time
-	local prev, next_ = kfs[1], kfs[#kfs]
-	for i = 1, #kfs - 1 do
-		if t >= kfs[i].Time and t <= kfs[i + 1].Time then
-			prev, next_ = kfs[i], kfs[i + 1]
-			break
-		end
+	if len > 0 then
+		t = math.clamp(t, 0, math.max(0, len - 1e-4))
 	end
-
-	local alpha = 0
-	if next_.Time > prev.Time then
-		alpha = (t - prev.Time) / (next_.Time - prev.Time)
+	track.TimePosition = t
+	local ok, err = pcall(function()
+		self.animator:StepAnimations(0)
+	end)
+	if not ok then
+		warn("[pseudoxd:pose] StepAnimations failed: " .. tostring(err))
+		return
 	end
-
-	local function collect(kf)
-		local m = {}
-		local function walk(p)
-			m[p.Name] = p
-			for _, sub in p:GetSubPoses() do walk(sub) end
-		end
-		for _, p in kf:GetPoses() do walk(p) end
-		return m
-	end
-
-	local mapA, mapB = collect(prev), collect(next_)
-	local scale = self.scale
-
-	local names = {}
-	for n in pairs(mapA) do names[n] = true end
-	for n in pairs(mapB) do names[n] = true end
-
-	for name in pairs(names) do
-		local joint = self.jointMap[name]
-		if joint then
-			local a, b = mapA[name], mapB[name]
-			local cf = (a and b) and a.CFrame:Lerp(b.CFrame, alpha) or (a and a.CFrame) or b.CFrame
-			joint.Transform = CFrame.new(cf.Position * scale) * (cf - cf.Position)
-		end
+	if self._loggedApply ~= self.index then
+		self._loggedApply = self.index
+		debugLog(string.format("native t=%.3f length=%.3fs", t, len))
 	end
 end
 
@@ -108,10 +225,27 @@ function PoseAnimation.nudgeTime(self, delta)
 end
 
 function PoseAnimation.destroy(self)
-	for _, joint in pairs(self.jointMap) do
-		if joint.Parent then
-			joint.Transform = CFrame.identity
+	for _, track in self.tracks do
+		if track then
+			track:Stop(0)
 		end
+	end
+	if self.animator and self.animator.Parent then
+		pcall(function()
+			self.animator:StepAnimations(0)
+		end)
+	end
+	for _, anim in self.animations do
+		anim:Destroy()
+	end
+	for _, clone in self.clipClones do
+		clone:Destroy()
+	end
+	if self.createdAnimator and self.animator then
+		self.animator:Destroy()
+	end
+	if self.createdController then
+		self.createdController:Destroy()
 	end
 end
 

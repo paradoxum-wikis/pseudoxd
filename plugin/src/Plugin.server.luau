@@ -835,7 +835,7 @@ local function startSession()
 	if #seqs == 0 then
 		setStatus(string.format("Started (0 clips named '%s')", Config.AnimName))
 	else
-		setStatus(string.format("Started (%d clip%s, %s)", #seqs, #seqs == 1 and "" or "s", pose.mode))
+		setStatus(string.format("Started (%d clip%s)", #seqs, #seqs == 1 and "" or "s"))
 	end
 end
 
