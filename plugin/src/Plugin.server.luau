@@ -26,7 +26,7 @@ widget.Title = "pseudoxd"
 widget.Name = "pseudoxd"
 
 -- states
-local active, snap, orbit, pose, target = false, nil, nil, nil, nil
+local active, snap, orbit, pose, target, renderingSnap = false, nil, nil, nil, nil, nil
 local capturing, previewing, paused = false, false, false
 local previewConn, camLockConn
 local keyDown, holdAccum = {}, 0
@@ -373,12 +373,17 @@ local debugRow = row(scroll, 27)
 label(debugRow, "Debug logs", 0, "main").Size = UDim2.new(0, 90, 1, 0)
 local debugBtn = smallBtn(debugRow, Config.DebugLogs and "On" or "Off", 64)
 
-local keybindBtn = button(scroll, "Change keybinds", 28)
+local qualityRow = row(scroll, 28)
+label(qualityRow, "Editor quality", 0, "main").Size = UDim2.new(0, 90, 1, 0)
+local qualityBox = textBox(qualityRow, tostring(Config.EditorQuality), 40)
+local qualityMaxBtn = smallBtn(qualityRow, "Max", 48)
+
+local keybindBtn = button(scroll, "Change keybinds", 29)
 local keybindSection = Instance.new("Frame")
 keybindSection.BackgroundTransparency = 1
 keybindSection.Size = UDim2.new(1, 0, 0, 0)
 keybindSection.AutomaticSize = Enum.AutomaticSize.Y
-keybindSection.LayoutOrder = 29
+keybindSection.LayoutOrder = 30
 keybindSection.Visible = false
 keybindSection.Parent = scroll
 list(keybindSection, 4)
@@ -473,7 +478,7 @@ keybindBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-local clearSettingsBtn = button(scroll, "Clear all settings", 30)
+local clearSettingsBtn = button(scroll, "Clear all settings", 31)
 
 -- epilepsy
 local notice = Instance.new("Frame")
@@ -520,6 +525,56 @@ end
 -- helpers
 local function setStatus(msg)
 	statusLbl.Text = msg
+end
+
+local function qualityLevel(n)
+	n = math.clamp(math.floor(n), 1, 21)
+	return Enum.QualityLevel["Level" .. string.format("%02d", n)]
+end
+
+local function snapshotRendering()
+	local r = settings().Rendering
+	return {
+		EnableFRM = r.EnableFRM,
+		EditQualityLevel = r.EditQualityLevel,
+		QualityLevel = r.QualityLevel,
+		MeshPartDetailLevel = r.MeshPartDetailLevel,
+	}
+end
+
+local function restoreRendering()
+	local saved = renderingSnap
+	renderingSnap = nil
+	if not saved then
+		return
+	end
+	local r = settings().Rendering
+	r.EnableFRM = saved.EnableFRM
+	r.EditQualityLevel = saved.EditQualityLevel
+	r.QualityLevel = saved.QualityLevel
+	r.MeshPartDetailLevel = saved.MeshPartDetailLevel
+end
+
+local function applyEditorQuality()
+	local r = settings().Rendering
+	r.EnableFRM = false
+	r.EditQualityLevel = qualityLevel(Config.EditorQuality)
+	r.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level00
+end
+
+local function commitEditorQuality()
+	local v = tonumber(qualityBox.Text)
+	if not v then
+		qualityBox.Text = tostring(Config.EditorQuality)
+		return
+	end
+	Config.EditorQuality = math.clamp(math.floor(v), 1, 21)
+	qualityBox.Text = tostring(Config.EditorQuality)
+	Config.save(plugin)
+	if active then
+		applyEditorQuality()
+	end
+	setStatus(string.format("Editor quality %d%s", Config.EditorQuality, Config.EditorQuality >= 21 and " (max)" or ""))
 end
 
 local function destroyPreviewBg()
@@ -778,6 +833,7 @@ local function exitSession()
 	end
 	orbit, target = nil, nil
 	LightingModes.endSession()
+	restoreRendering()
 	Session.restore(snap)
 	snap = nil
 	setSessionUi(false)
@@ -813,6 +869,9 @@ local function startSession()
 	if rootPart then
 		rootPart.Anchored = true
 	end
+
+	renderingSnap = snapshotRendering()
+	applyEditorQuality()
 
 	LightingModes.beginSession()
 	LightingModes.apply(Config.LightingMode)
@@ -928,6 +987,7 @@ startBtn.MouseButton1Click:Connect(function()
 	local ok, err = pcall(startSession)
 	if not ok then
 		LightingModes.endSession()
+		restoreRendering()
 		Session.restore(snap)
 		snap = nil
 		setSessionUi(false)
@@ -973,6 +1033,12 @@ debugBtn.MouseButton1Click:Connect(function()
 	print("[pseudoxd] Debug logs", Config.DebugLogs and "On" or "Off")
 end)
 
+qualityBox.FocusLost:Connect(commitEditorQuality)
+qualityMaxBtn.MouseButton1Click:Connect(function()
+	qualityBox.Text = "21"
+	commitEditorQuality()
+end)
+
 clearSettingsBtn.MouseButton1Click:Connect(function()
 	if active then
 		setStatus("Exit session first")
@@ -983,6 +1049,7 @@ clearSettingsBtn.MouseButton1Click:Connect(function()
 	targetBox.Text = Config.TargetName
 	animBox.Text = Config.AnimName
 	debugBtn.Text = "Off"
+	qualityBox.Text = tostring(Config.EditorQuality)
 	lightBtn.Text = lightingBtnLabel()
 	previewBgIndex = 1
 	previewCyclePlates = true

@@ -44,6 +44,7 @@ local DEFAULTS = {
 	AutoRotate = true,
 	BackdropDistance = 100,
 	OutputFolderName = "pseudoxd_output",
+	EditorQuality = 21,
 	DebugLogs = false,
 	EpilepsyAccepted = false,
 	Keybinds = DEFAULT_KEYBINDS,
@@ -58,6 +59,7 @@ local KEYS = {
 	"LightingMode",
 	"TargetName",
 	"AnimName",
+	"EditorQuality",
 	"DebugLogs",
 	"EpilepsyAccepted",
 	"Keybinds",
@@ -76,6 +78,11 @@ function Config.load(plugin)
 	end
 	if Config.LightingMode ~= "KeepEnvironment" and Config.LightingMode ~= "Flat" and Config.LightingMode ~= "AutumnFalling" then
 		Config.LightingMode = "KeepEnvironment"
+	end
+	if type(Config.EditorQuality) ~= "number" then
+		Config.EditorQuality = DEFAULTS.EditorQuality
+	else
+		Config.EditorQuality = math.clamp(math.floor(Config.EditorQuality), 1, 21)
 	end
 end
 
