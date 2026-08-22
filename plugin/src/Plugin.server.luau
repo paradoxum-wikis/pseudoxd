@@ -673,6 +673,9 @@ local function applyOrbit(syncBoxes)
 	if not orbit then
 		return
 	end
+	if pose then
+		PoseAnimation.apply(pose)
+	end
 	local cam = workspace.CurrentCamera
 	if cam then
 		orbit.camera = cam
@@ -771,6 +774,9 @@ local function exitSession()
 	stopCamLock()
 	stopPreview()
 	destroyPreviewBg()
+	if pose then
+		PoseAnimation.destroy(pose)
+	end
 	pose = nil
 	if orbit then
 		CameraOrbit.destroy(orbit)
@@ -793,8 +799,16 @@ local function startSession()
 	local model = Session.findTarget(Config.TargetName)
 	if not model then
 		setStatus("No Workspace." .. Config.TargetName)
+		warn("[pseudoxd] No Workspace." .. Config.TargetName)
 		return
 	end
+
+	Config.log(
+		"session",
+		"start",
+		model:GetFullName(),
+		"animName=" .. Config.AnimName
+	)
 
 	snap = Session.snapshot(model)
 	target = model
@@ -818,7 +832,11 @@ local function startSession()
 	applyOrbit(true)
 	startCamLock()
 	plugin:Activate(true)
-	setStatus(string.format("Started (%d clip%s)", #seqs, #seqs == 1 and "" or "s"))
+	if #seqs == 0 then
+		setStatus(string.format("Started (0 clips named '%s')", Config.AnimName))
+	else
+		setStatus(string.format("Started (%d clip%s, %s)", #seqs, #seqs == 1 and "" or "s", pose.mode))
+	end
 end
 
 local function captureFrames(oneShot)
@@ -848,6 +866,9 @@ local function captureFrames(oneShot)
 		for i = 1, n do
 			local fi = oneShot and startFrame or i
 			orbit.frame = fi
+			if pose then
+				PoseAnimation.apply(pose)
+			end
 			setStatus(string.format("Capturing %d/%d …", i, n))
 			table.insert(
 				frames,
@@ -855,6 +876,9 @@ local function captureFrames(oneShot)
 					lightingMode = Config.LightingMode,
 					cropPad = oneShot and Config.CropPad,
 					placeBackdrop = function(backdrop)
+						if pose then
+							PoseAnimation.apply(pose)
+						end
 						CameraOrbit.setFrame(orbit, fi, backdrop)
 					end,
 				})
@@ -954,6 +978,7 @@ debugBtn.MouseButton1Click:Connect(function()
 	Config.DebugLogs = not Config.DebugLogs
 	debugBtn.Text = Config.DebugLogs and "On" or "Off"
 	Config.save(plugin)
+	print("[pseudoxd] Debug logs", Config.DebugLogs and "On" or "Off")
 end)
 
 clearSettingsBtn.MouseButton1Click:Connect(function()
@@ -1167,12 +1192,12 @@ stopCamLock = function()
 	table.clear(keyDown)
 end
 
-UIS.InputBegan:Connect(function(input, gameProcessed)
+UIS.InputBegan:Connect(function(input)
 	if input.UserInputType ~= Enum.UserInputType.Keyboard then
 		return
 	end
 	local code = input.KeyCode
-	if capturing or not active or gameProcessed or focusedFramingBox then
+	if capturing or not active or focusedFramingBox then
 		return
 	end
 	local action = actionForKey[code]
