@@ -1,6 +1,6 @@
 local CameraOrbit = {}
 
-function CameraOrbit.computeCenter(model)
+local function computeCenter(model)
 	local minY, maxY = math.huge, -math.huge
 	local minX, maxX = math.huge, -math.huge
 	local minZ, maxZ = math.huge, -math.huge
@@ -16,7 +16,7 @@ function CameraOrbit.computeCenter(model)
 		math.max(maxY - minY, maxX - minX, maxZ - minZ)
 end
 
-function CameraOrbit.getFrontAngle(rootPart)
+local function getFrontAngle(rootPart)
 	if not rootPart then
 		return 0
 	end
@@ -56,7 +56,7 @@ local function makePivotMarker()
 end
 
 function CameraOrbit.new(model, config)
-	local center, extent = CameraOrbit.computeCenter(model)
+	local center, extent = computeCenter(model)
 	local root = model.PrimaryPart
 		or model:FindFirstChild("HumanoidRootPart")
 		or model:FindFirstChildWhichIsA("BasePart")
@@ -67,7 +67,7 @@ function CameraOrbit.new(model, config)
 		model = model,
 		center = center,
 		root = root,
-		angle0 = CameraOrbit.getFrontAngle(root),
+		angle0 = getFrontAngle(root),
 		height = 0,
 		pivot = 0,
 		depth = 0,
@@ -83,8 +83,8 @@ function CameraOrbit.new(model, config)
 	if config.AutoRotate and root then
 		local pivot = model:GetPivot()
 		model:PivotTo(CFrame.new(pivot.Position) * CFrame.fromEulerAnglesYXZ(0, -self.angle0, 0))
-		self.angle0 = CameraOrbit.getFrontAngle(root)
-		self.center = CameraOrbit.computeCenter(model)
+		self.angle0 = getFrontAngle(root)
+		self.center = computeCenter(model)
 	end
 
 	local fov = math.deg(2 * math.atan((extent * 0.6) / config.Distance))
@@ -92,7 +92,6 @@ function CameraOrbit.new(model, config)
 	cam.CameraType = Enum.CameraType.Scriptable
 	cam.FieldOfView = fov
 	self.camera = cam
-	self.fov = fov
 
 	return self
 end
@@ -149,7 +148,7 @@ end
 function CameraOrbit.flip(self)
 	local pivot = self.model:GetPivot()
 	self.model:PivotTo(pivot * CFrame.fromEulerAnglesYXZ(0, math.pi, 0))
-	self.angle0 = CameraOrbit.getFrontAngle(self.root)
+	self.angle0 = getFrontAngle(self.root)
 end
 
 function CameraOrbit.nudgeAngle(self, dir)

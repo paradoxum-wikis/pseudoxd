@@ -13,7 +13,6 @@ local Session = require(root.Session)
 local LightingModes = require(root.LightingModes)
 
 Config.load(plugin)
-Config.Rotations = 24
 
 local toolbar = plugin:CreateToolbar("pseudoxd")
 local toggleBtn = toolbar:CreateButton("pseudoxd", "Open pseudoxd sprite capture", "rbxassetid://136773679939568")
@@ -613,8 +612,7 @@ end
 local function refreshWarn()
 	local lines = {}
 	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
-	-- purity parks it for B/W plates
-	if atmo and atmo.Name ~= "pseudoxd_autumn_atmo" then
+	if atmo then
 		table.insert(lines, "Atmosphere may hurt matte.")
 	end
 	if Lighting:FindFirstChildOfClass("Clouds") then
@@ -679,9 +677,6 @@ local function applyOrbit(syncBoxes)
 	local cam = workspace.CurrentCamera
 	if cam then
 		orbit.camera = cam
-		if cam.CameraType ~= Enum.CameraType.Scriptable then
-			cam.CameraType = Enum.CameraType.Scriptable
-		end
 	end
 	syncPreviewBg()
 	CameraOrbit.setFrame(orbit, orbit.frame, previewBgPart)
@@ -866,9 +861,6 @@ local function captureFrames(oneShot)
 		for i = 1, n do
 			local fi = oneShot and startFrame or i
 			orbit.frame = fi
-			if pose then
-				PoseAnimation.apply(pose)
-			end
 			setStatus(string.format("Capturing %d/%d …", i, n))
 			table.insert(
 				frames,

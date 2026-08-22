@@ -56,14 +56,6 @@ local AUTUMN_SKY = {
 
 local AUTUMN_BLOOM = { Intensity = 0.3, Size = 24, Threshold = 1 }
 local AUTUMN_SUNRAYS = { Intensity = 0.01, Spread = 0.1 }
--- local AUTUMN_ATMO = {
--- 	Color = Color3.new(0.78039217, 0.78039217, 0.78039217),
--- 	Decay = Color3.new(0.41568628, 0.43921569, 0.490196079),
--- 	Density = 0.571,
--- 	Glare = 0,
--- 	Haze = 0,
--- 	Offset = 1,
--- }
 
 local LABELS = {
 	KeepEnvironment = "Keep sun",
@@ -126,10 +118,6 @@ function LightingModes.next(mode)
 	return CYCLE[(i % #CYCLE) + 1]
 end
 
-function LightingModes.usesBeauty(mode)
-	return mode ~= "Flat"
-end
-
 function LightingModes.beginSession()
 	LightingModes.endSession()
 	local props = {}
@@ -188,12 +176,6 @@ local function applyAutumn()
 	bloom.Enabled = true
 	local rays = makeOwned("SunRaysEffect", "pseudoxd_autumn_sunrays", AUTUMN_SUNRAYS)
 	rays.Enabled = true
-	-- makeOwned("Atmosphere", "pseudoxd_autumn_atmo", AUTUMN_ATMO)
-	local dof = Instance.new("DepthOfFieldEffect")
-	dof.Name = "pseudoxd_autumn_dof"
-	dof.Enabled = false
-	dof.Parent = Lighting
-	table.insert(owned, dof)
 	task.spawn(function()
 		pcall(ContentProvider.PreloadAsync, ContentProvider, { sky })
 	end)

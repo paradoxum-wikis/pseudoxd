@@ -23,7 +23,6 @@ local DEFAULT_KEYBINDS = {
 
 local DEFAULTS = {
 	Rotations = 24,
-	CellSize = 409,
 	CropPad = 12,
 	Distance = 12,
 	HeightStep = 0.1,
