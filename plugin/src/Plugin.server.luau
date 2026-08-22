@@ -1,3 +1,4 @@
+local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
@@ -31,7 +32,7 @@ local capturing, previewing, paused = false, false, false
 local previewConn, camLockConn
 local keyDown, holdAccum = {}, 0
 local HOLD_INTERVAL = 0.07
-local focusedFramingBox, syncingBoxes, rebinding = nil, false, nil
+local focusedFramingBox, syncingBoxes, rebinding, versionWarn = nil, false, nil, nil
 local keyChips, actionForKey, keyCapture = {}, {}, nil
 
 local function setKeyChipText(action, text)
@@ -666,6 +667,9 @@ end
 
 local function refreshWarn()
 	local lines = {}
+	if versionWarn then
+		table.insert(lines, versionWarn)
+	end
 	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmo then
 		table.insert(lines, "Atmosphere may hurt matte.")
@@ -1288,3 +1292,17 @@ end)
 
 refreshWarn()
 Config.log(nil, "loaded")
+task.spawn(function()
+	local ok, body = pcall(HttpService.GetAsync, HttpService, "https://bin.t7ru.link/fol/xdver.json", true)
+	if not ok then
+		Config.log("version", "check failed", body)
+		return
+	end
+	local remote = tonumber(HttpService:JSONDecode(body).version)
+	local localVer = tonumber(Config.Version)
+	Config.log("version", "local", Config.Version, "remote", remote)
+	if localVer and remote > localVer then
+		versionWarn = string.format("Update available (v%d → v%d).", localVer, remote)
+		refreshWarn()
+	end
+end)

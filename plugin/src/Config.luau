@@ -52,6 +52,7 @@ local DEFAULTS = {
 
 local Config = table.clone(DEFAULTS)
 Config.Keybinds = table.clone(DEFAULT_KEYBINDS)
+Config.Version = require(assert(script.Parent):WaitForChild("Version") :: ModuleScript)
 
 local KEYS = {
 	"CropPad",
