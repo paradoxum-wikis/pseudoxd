@@ -1,9 +1,9 @@
 /**
- * Name:		pseudoxd-viewer
- * Version:		v1.0
- * Author:		t7ru [[User:Gabonnie]]
- * Description:	Allow pseudoxd's spritesheets to be panned.
- 				Forked from [[w:c:dev:MediaWiki:Pseudo3D.js]]
+ * Name:        pseudoxd-viewer
+ * Version:     v1.1
+ * Author:      t7ru [[User:Gabonnie]]
+ * Description: Allow pseudoxd's spritesheets to be panned.
+                Forked from [[w:c:dev:MediaWiki:Pseudo3D.js]]
  */
 (() => {
 	const isXd = (viewport) => viewport.classList.contains("pseudoxd");
@@ -41,6 +41,13 @@
 		const sprite = viewport ? viewport.querySelector("img") : null;
 		if (!sprite) return;
 		e.preventDefault();
+
+		if (viewport._isXd == null) {
+			viewport._isXd = isXd(viewport);
+			viewport._frameAmount = viewport._isXd
+				? 24
+				: parseInt(viewport.dataset.frameAmount, 10) || 24;
+		}
 
 		const startX = touch ? e.touches[0].pageX : e.pageX;
 		const startFrame = viewport._currentFrame || 0;
@@ -89,9 +96,9 @@
 	document.addEventListener("touchstart", (e) => drag(e, 1));
 })();
 
-if (window.PseudoImportCSS !== false) {
-	importArticle({
-		type: "style",
-		article: "u:dev:MediaWiki:Pseudo3D.css", // ./styles.css
-	});
-}
+// if (window.PseudoImportCSS !== false) {
+// 	importArticle({
+// 		type: "style",
+// 		article: "u:dev:MediaWiki:Pseudo3D.css", // ./styles.css
+// 	});
+// }

@@ -4,54 +4,65 @@
  */
 .pseudo-3d-viewport {
 	position: relative;
-	left: -1.1em;
+	left: 1.5em;
 	cursor: ew-resize;
-	width: 300px;
-	height: 300px;
+	width: 270px;
+	height: 270px;
 	overflow: hidden;
 
 	img {
-		width: 2400%;
-		height: 100%;
+		width: 2400% !important;
+		height: 100% !important;
+		max-width: none;
+		display: block;
+		pointer-events: none;
 	}
 
 	&.pseudoxd {
-		left: 0;
-		.pi-item:has(&) { justify-content: center; }
-
 		img {
-			width: 500%;
-			height: 500%;
-			max-width: none;
-			display: block;
+			width: 500% !important;
+			height: 500% !important;
 		}
 	}
 }
 
-.pi-item {
-	&:has(> .pi-data-value > .pseudo-3d-viewport) {
-		position: relative;
-		padding: 0;
-		background: url("https://static.wikia.nocookie.net/roblox/images/1/13/DefaultSkybox2021.png/revision/latest?cb=20250114020329&format=webp")
-			center / cover;
+.pi-item:has(> .pi-data-value .pseudo-3d-viewport),
+.pseudo-3d-background {
+	position: relative;
+	padding: 0;
+	justify-content: center;
+	background: url("/images/thumb/0/05/DefaultDynamicBackground.png/600px-DefaultDynamicBackground.png.webp")
+		center / cover;
 
-		&::after {
-			content: "Drag Image To Rotate";
-			position: absolute;
-			bottom: 0;
-			right: 0;
-			margin: 0.5em;
-			color: white;
-			background: oklch(0 0 0 / 40%);
-			padding: 0.2em 0.4em;
-			border-radius: 0.2em;
-			pointer-events: none;
-			transition: opacity 0.25s;
-			font-size: 0.85em;
-		}
+	&::after {
+		content: "Drag to rotate";
+		position: absolute;
+		right: 0.5rem;
+		bottom: 0.5rem;
+		z-index: 7;
+		padding: 0.2em 0.625rem;
+		border-radius: var(--BorderRadius);
+		background: oklch(0 0 0 / 0.4);
+		color: oklch(1 0 0);
+		font-family: Montserrat, system-ui, sans-serif;
+		font-size: 0.75rem;
+		font-weight: 700;
+		pointer-events: none;
+		transition: opacity 0.2s;
 	}
+}
 
-	&:has(> .pi-data-value > .pseudo-3d-viewport:hover)::after {
-		opacity: 0;
-	}
+.pseudo-3d-background {
+	width: 300px;
+	touch-action: none;
+}
+
+.wds-tab__content > .pi-data:has(.pseudo-3d-viewport) {
+	padding: 0;
+}
+:is(
+	.pi-item:has(> .pi-data-value .pseudo-3d-viewport:hover),
+	.pseudo-3d-background:hover
+)::after {
+	opacity: 0;
 }
