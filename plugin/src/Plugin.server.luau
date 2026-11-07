@@ -351,8 +351,20 @@ pad(scroll, 12)
 list(scroll, 8)
 
 local headerCard = card(scroll, 0)
-local title = label(headerCard, "pseudoxd", 0, "main", 18)
+local titleRow = row(headerCard, 0)
+titleRow.Size = UDim2.new(1, 0, 0, 24)
+titleRow:FindFirstChildOfClass("UIListLayout").Padding = UDim.new(0, 2)
+local title = label(titleRow, "pseudoxd", 0, "main", 18)
+title.Size = UDim2.new(0, 0, 1, 0)
+title.AutomaticSize = Enum.AutomaticSize.X
+title.TextWrapped = false
+title.TextYAlignment = Enum.TextYAlignment.Bottom
 title.Font = Enum.Font.GothamBold
+local versionLbl = label(titleRow, "(" .. tostring(Config.Version) .. ")", 1, "dim", 12)
+versionLbl.Size = UDim2.new(0, 0, 1, 0)
+versionLbl.AutomaticSize = Enum.AutomaticSize.X
+versionLbl.TextWrapped = false
+versionLbl.TextYAlignment = Enum.TextYAlignment.Bottom
 
 local sessionLbl = label(headerCard, "Session: idle", 1, "dim")
 local statusLbl = label(headerCard, "Ready", 2, "dim", 12)
@@ -376,10 +388,6 @@ exitBtn.Visible = false
 
 local lightingCard = card(scroll, 2)
 sectionHeader(lightingCard, "Lighting", 0)
-
-local function lightingBtnLabel()
-	return LightingModes.label(Config.LightingMode)
-end
 
 local lightRow = row(lightingCard, 1)
 label(lightRow, "Mode", 0, "main").Size = UDim2.new(0, 48, 1, 0)
@@ -419,22 +427,22 @@ sectionHeader(bgSection, "Background", 0)
 
 local bgRow = row(bgSection, 1)
 label(bgRow, "Backdrop", 0, "main").Size = UDim2.new(0, 56, 1, 0)
-local plateModeFrame, plateModeLayout = rightControls(bgRow)
-plateModeLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
-local plateButtons = {}
+local backdropModeFrame, backdropModeLayout = rightControls(bgRow)
+backdropModeLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+local backdropButtons = {}
 for index, entry in PREVIEW_BG do
-	local plateBtn = smallBtn(plateModeFrame, entry.name, 0, index)
-	plateBtn.Size = UDim2.new(0, 0, 0, 24)
-	plateBtn.TextSize = 11
+	local backdropBtn = smallBtn(backdropModeFrame, entry.name, 0, index)
+	backdropBtn.Size = UDim2.new(0, 0, 0, 24)
+	backdropBtn.TextSize = 11
 	local flex = Instance.new("UIFlexItem")
 	flex.FlexMode = Enum.UIFlexMode.Fill
-	flex.Parent = plateBtn
-	plateButtons[index] = plateBtn
+	flex.Parent = backdropBtn
+	backdropButtons[index] = backdropBtn
 end
 
-local bgCycleRow = row(bgSection, 2)
-label(bgCycleRow, "Preview", 0, "main").Size = UDim2.new(0, 48, 1, 0)
-local previewModeFrame, previewModeLayout = rightControls(bgCycleRow)
+local previewRow = row(bgSection, 2)
+label(previewRow, "Preview", 0, "main").Size = UDim2.new(0, 48, 1, 0)
+local previewModeFrame, previewModeLayout = rightControls(previewRow)
 previewModeLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 local previewModeButtons = {}
 for index, entry in {
@@ -748,9 +756,9 @@ end
 local function refreshBgButton()
 	local entry = PREVIEW_BG[previewBgIndex]
 	local off = entry.color == nil
-	bgCycleRow.Visible = not off
-	for index, plateBtn in plateButtons do
-		setSelectedStyle(plateBtn, index == previewBgIndex)
+	previewRow.Visible = not off
+	for index, backdropBtn in backdropButtons do
+		setSelectedStyle(backdropBtn, index == previewBgIndex)
 	end
 	for cycle, previewModeBtn in previewModeButtons do
 		setSelectedStyle(previewModeBtn, not off and cycle == previewCyclePlates)
@@ -1189,7 +1197,7 @@ local function setLightingMode(mode)
 		LightingModes.apply(Config.LightingMode)
 		refreshWarn()
 	end
-	setStatus(lightingBtnLabel())
+	setStatus(LightingModes.label(Config.LightingMode))
 end
 
 for mode, lightModeBtn in lightModeButtons do
@@ -1199,15 +1207,19 @@ for mode, lightModeBtn in lightModeButtons do
 	end)
 end
 
-for index, plateBtn in plateButtons do
+local function refreshBackdropStatus()
+	refreshBgButton()
+	setStatus(bgStatusText())
+end
+
+for index, backdropBtn in backdropButtons do
 	local selectedIndex = index
-	plateBtn.MouseButton1Click:Connect(function()
+	backdropBtn.MouseButton1Click:Connect(function()
 		previewBgIndex = selectedIndex
-		refreshBgButton()
+		refreshBackdropStatus()
 		if active then
 			applyOrbit(true)
 		end
-		setStatus(bgStatusText())
 	end)
 end
 
@@ -1218,11 +1230,10 @@ for cycle, previewModeBtn in previewModeButtons do
 			return
 		end
 		previewCyclePlates = selectedCycle
-		refreshBgButton()
+		refreshBackdropStatus()
 		if active and PREVIEW_BG[previewBgIndex].color then
 			applyOrbit(true)
 		end
-		setStatus(bgStatusText())
 	end)
 end
 
