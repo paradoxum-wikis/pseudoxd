@@ -381,8 +381,12 @@ local qualityBox = textBox(qualityRow, tostring(Config.EditorQuality), 40)
 local qualityMaxBtn = smallBtn(qualityRow, "Max", 48)
 
 local temporalEffectsRow = row(scroll, 29)
-label(temporalEffectsRow, "Freeze effects", 0, "main").Size = UDim2.new(0, 90, 1, 0)
-local temporalEffectsBtn = smallBtn(temporalEffectsRow, Config.FreezeTemporalEffects and "On" or "Off", 64)
+label(temporalEffectsRow, "Effects", 0, "main").Size = UDim2.new(0, 90, 1, 0)
+local temporalEffectsBtn = smallBtn(temporalEffectsRow, "", 64)
+
+local function refreshEffectCaptureButton()
+	temporalEffectsBtn.Text = Config.EffectCaptureMode == "Freeze" and "Frozen" or Config.EffectCaptureMode
+end
 
 local keybindBtn = button(scroll, "Change keybinds", 30)
 local keybindSection = Instance.new("Frame")
@@ -632,6 +636,7 @@ end
 
 applyTheme()
 refreshBgButton()
+refreshEffectCaptureButton()
 Studio.ThemeChanged:Connect(function()
 	applyTheme()
 	refreshBgButton()
@@ -922,11 +927,9 @@ local function captureFrames(oneShot)
 	CameraOrbit.setShowPivot(orbit, false)
 
 	local frames = {}
-	local frozenEffects
+	local effectState
 	local ok, err = pcall(function()
-		if Config.FreezeTemporalEffects then
-			frozenEffects = EffectCapture.freeze(target)
-		end
+		effectState = EffectCapture.begin(target, Config.EffectCaptureMode)
 
 		local n = oneShot and 1 or 24
 		local startFrame = oneShot and orbit.frame or 1
@@ -980,8 +983,8 @@ local function captureFrames(oneShot)
 	for _, img in frames do
 		img:Destroy()
 	end
-	if frozenEffects then
-		EffectCapture.restore(frozenEffects)
+	if effectState then
+		EffectCapture.restore(effectState)
 	end
 
 	widget.Enabled = wasEnabled
@@ -1057,8 +1060,14 @@ qualityMaxBtn.MouseButton1Click:Connect(function()
 end)
 
 temporalEffectsBtn.MouseButton1Click:Connect(function()
-	Config.FreezeTemporalEffects = not Config.FreezeTemporalEffects
-	temporalEffectsBtn.Text = Config.FreezeTemporalEffects and "On" or "Off"
+	if Config.EffectCaptureMode == "Freeze" then
+		Config.EffectCaptureMode = "Normal"
+	elseif Config.EffectCaptureMode == "Normal" then
+		Config.EffectCaptureMode = "Disabled"
+	else
+		Config.EffectCaptureMode = "Freeze"
+	end
+	refreshEffectCaptureButton()
 	Config.save(plugin)
 end)
 
@@ -1073,7 +1082,7 @@ clearSettingsBtn.MouseButton1Click:Connect(function()
 	animBox.Text = Config.AnimName
 	debugBtn.Text = "Off"
 	qualityBox.Text = tostring(Config.EditorQuality)
-	temporalEffectsBtn.Text = Config.FreezeTemporalEffects and "On" or "Off"
+	refreshEffectCaptureButton()
 	lightBtn.Text = lightingBtnLabel()
 	previewBgIndex = 1
 	previewCyclePlates = true

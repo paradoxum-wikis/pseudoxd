@@ -45,7 +45,7 @@ local DEFAULTS = {
 	BackdropDistance = 100,
 	OutputFolderName = "pseudoxd_output",
 	EditorQuality = 21,
-	FreezeTemporalEffects = true,
+	EffectCaptureMode = "Freeze",
 	DebugLogs = false,
 	EpilepsyAccepted = false,
 	Keybinds = DEFAULT_KEYBINDS,
@@ -62,7 +62,7 @@ local KEYS = {
 	"TargetName",
 	"AnimName",
 	"EditorQuality",
-	"FreezeTemporalEffects",
+	"EffectCaptureMode",
 	"DebugLogs",
 	"EpilepsyAccepted",
 	"Keybinds",
@@ -79,8 +79,21 @@ function Config.load(plugin)
 			end
 		end
 	end
+	if
+		plugin:GetSetting("pseudoxd_EffectCaptureMode") == nil
+		and plugin:GetSetting("pseudoxd_FreezeTemporalEffects") == false
+	then
+		Config.EffectCaptureMode = "Normal"
+	end
 	if Config.LightingMode ~= "KeepEnvironment" and Config.LightingMode ~= "Flat" and Config.LightingMode ~= "AutumnFalling" then
 		Config.LightingMode = "KeepEnvironment"
+	end
+	if
+		Config.EffectCaptureMode ~= "Freeze"
+		and Config.EffectCaptureMode ~= "Normal"
+		and Config.EffectCaptureMode ~= "Disabled"
+	then
+		Config.EffectCaptureMode = "Freeze"
 	end
 	if type(Config.EditorQuality) ~= "number" then
 		Config.EditorQuality = DEFAULTS.EditorQuality
