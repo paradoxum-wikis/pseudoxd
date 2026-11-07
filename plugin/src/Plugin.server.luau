@@ -8,6 +8,7 @@ local Config = require(root.Config)
 local CameraOrbit = require(root.CameraOrbit)
 local PoseAnimation = require(root.PoseAnimation)
 local Capture = require(root.Capture)
+local EffectCapture = require(root.EffectCapture)
 local ImageOps = require(root.ImageOps)
 local Export = require(root.Export)
 local Session = require(root.Session)
@@ -379,12 +380,16 @@ label(qualityRow, "Editor quality", 0, "main").Size = UDim2.new(0, 90, 1, 0)
 local qualityBox = textBox(qualityRow, tostring(Config.EditorQuality), 40)
 local qualityMaxBtn = smallBtn(qualityRow, "Max", 48)
 
-local keybindBtn = button(scroll, "Change keybinds", 29)
+local temporalEffectsRow = row(scroll, 29)
+label(temporalEffectsRow, "Freeze effects", 0, "main").Size = UDim2.new(0, 90, 1, 0)
+local temporalEffectsBtn = smallBtn(temporalEffectsRow, Config.FreezeTemporalEffects and "On" or "Off", 64)
+
+local keybindBtn = button(scroll, "Change keybinds", 30)
 local keybindSection = Instance.new("Frame")
 keybindSection.BackgroundTransparency = 1
 keybindSection.Size = UDim2.new(1, 0, 0, 0)
 keybindSection.AutomaticSize = Enum.AutomaticSize.Y
-keybindSection.LayoutOrder = 30
+keybindSection.LayoutOrder = 31
 keybindSection.Visible = false
 keybindSection.Parent = scroll
 list(keybindSection, 4)
@@ -479,7 +484,7 @@ keybindBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-local clearSettingsBtn = button(scroll, "Clear all settings", 31)
+local clearSettingsBtn = button(scroll, "Clear all settings", 32)
 
 -- epilepsy
 local notice = Instance.new("Frame")
@@ -917,7 +922,12 @@ local function captureFrames(oneShot)
 	CameraOrbit.setShowPivot(orbit, false)
 
 	local frames = {}
+	local frozenEffects
 	local ok, err = pcall(function()
+		if Config.FreezeTemporalEffects then
+			frozenEffects = EffectCapture.freeze(target)
+		end
+
 		local n = oneShot and 1 or 24
 		local startFrame = oneShot and orbit.frame or 1
 
@@ -969,6 +979,9 @@ local function captureFrames(oneShot)
 
 	for _, img in frames do
 		img:Destroy()
+	end
+	if frozenEffects then
+		EffectCapture.restore(frozenEffects)
 	end
 
 	widget.Enabled = wasEnabled
@@ -1043,6 +1056,12 @@ qualityMaxBtn.MouseButton1Click:Connect(function()
 	commitEditorQuality()
 end)
 
+temporalEffectsBtn.MouseButton1Click:Connect(function()
+	Config.FreezeTemporalEffects = not Config.FreezeTemporalEffects
+	temporalEffectsBtn.Text = Config.FreezeTemporalEffects and "On" or "Off"
+	Config.save(plugin)
+end)
+
 clearSettingsBtn.MouseButton1Click:Connect(function()
 	if active then
 		setStatus("Exit session first")
@@ -1054,6 +1073,7 @@ clearSettingsBtn.MouseButton1Click:Connect(function()
 	animBox.Text = Config.AnimName
 	debugBtn.Text = "Off"
 	qualityBox.Text = tostring(Config.EditorQuality)
+	temporalEffectsBtn.Text = Config.FreezeTemporalEffects and "On" or "Off"
 	lightBtn.Text = lightingBtnLabel()
 	previewBgIndex = 1
 	previewCyclePlates = true
