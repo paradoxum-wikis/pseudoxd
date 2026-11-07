@@ -47,7 +47,9 @@ local function refreshKeybinds()
 	for action, name in Config.Keybinds do
 		local code = Enum.KeyCode[name]
 		actionForKey[code] = action
-		setKeyChipText(action, UIS:GetStringForKeyCode(code, Enum.KeyCodeStringFormat.Abbreviated))
+		local text = code == Enum.KeyCode.Space and "Space"
+			or UIS:GetStringForKeyCode(code, Enum.KeyCodeStringFormat.Abbreviated)
+		setKeyChipText(action, text and text ~= "" and text or code.Name)
 	end
 end
 
@@ -141,17 +143,39 @@ local function strokeBorder(parent, guideColor)
 	return stroke
 end
 
-local function button(parent, text, order)
+local function sectionHeader(parent, text, order)
+	local heading = label(parent, text, order, "header", 12)
+	heading.Font = Enum.Font.GothamBold
+	return heading
+end
+
+local function card(parent, order)
+	local f = Instance.new("Frame")
+	f.BackgroundColor3 = Color3.new()
+	f.BorderSizePixel = 0
+	f.Size = UDim2.new(1, 0, 0, 0)
+	f.AutomaticSize = Enum.AutomaticSize.Y
+	f.LayoutOrder = order or 0
+	f.Parent = parent
+	Instance.new("UICorner", f).CornerRadius = UDim.new(0, 6)
+	strokeBorder(f)
+	bindTheme(f, "BackgroundColor3", Enum.StudioStyleGuideColor.CategoryItem)
+	pad(f, 10)
+	list(f, 6)
+	return f
+end
+
+local function button(parent, text, order, primary)
 	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(1, 0, 0, 28)
+	b.Size = UDim2.new(1, 0, 0, 32)
 	b.Font = Enum.Font.GothamMedium
 	b.TextSize = 13
 	b.Text = text
 	b.LayoutOrder = order or 0
 	b.Parent = parent
-	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
-	strokeBorder(b)
-	bindTheme(b, "BackgroundColor3", Enum.StudioStyleGuideColor.Button)
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+	strokeBorder(b, Enum.StudioStyleGuideColor.ButtonBorder)
+	bindTheme(b, "BackgroundColor3", primary and Enum.StudioStyleGuideColor.MainButton or Enum.StudioStyleGuideColor.Button)
 	bindTheme(b, "TextColor3", Enum.StudioStyleGuideColor.ButtonText)
 	return b
 end
@@ -164,19 +188,40 @@ local function row(parent, order)
 	f.Parent = parent
 	local l = Instance.new("UIListLayout")
 	l.FillDirection = Enum.FillDirection.Horizontal
+	l.SortOrder = Enum.SortOrder.LayoutOrder
 	l.Padding = UDim.new(0, 4)
 	l.VerticalAlignment = Enum.VerticalAlignment.Center
 	l.Parent = f
 	return f
 end
 
-local function textBox(parent, text, width)
+local function rightControls(parent)
+	local controls = Instance.new("Frame")
+	controls.BackgroundTransparency = 1
+	controls.Size = UDim2.new(0, 0, 1, 0)
+	controls.LayoutOrder = 1
+	controls.Parent = parent
+	local flex = Instance.new("UIFlexItem")
+	flex.FlexMode = Enum.UIFlexMode.Fill
+	flex.Parent = controls
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.Padding = UDim.new(0, 4)
+	layout.Parent = controls
+	return controls, layout
+end
+
+local function textBox(parent, text, width, order)
 	local tb = Instance.new("TextBox")
 	tb.Size = UDim2.new(0, width or 64, 0, 24)
 	tb.Font = Enum.Font.Gotham
 	tb.TextSize = 13
 	tb.ClearTextOnFocus = false
 	tb.Text = text
+	tb.LayoutOrder = order or 0
 	tb.Parent = parent
 	Instance.new("UICorner", tb).CornerRadius = UDim.new(0, 4)
 	strokeBorder(tb, Enum.StudioStyleGuideColor.InputFieldBorder)
@@ -190,18 +235,32 @@ local function textBox(parent, text, width)
 	return tb
 end
 
-local function smallBtn(parent, text, width)
+local function smallBtn(parent, text, width, order)
 	local b = Instance.new("TextButton")
 	b.Size = UDim2.new(0, width or 28, 0, 24)
 	b.Font = Enum.Font.GothamMedium
 	b.TextSize = 12
 	b.Text = text
+	b.LayoutOrder = order or 0
 	b.Parent = parent
 	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
-	strokeBorder(b)
+	strokeBorder(b, Enum.StudioStyleGuideColor.ButtonBorder)
 	bindTheme(b, "BackgroundColor3", Enum.StudioStyleGuideColor.Button)
 	bindTheme(b, "TextColor3", Enum.StudioStyleGuideColor.ButtonText)
 	return b
+end
+
+local function setSelectedStyle(button, selected)
+	local theme = Studio.Theme
+	button.BackgroundColor3 = theme:GetColor(
+		selected and Enum.StudioStyleGuideColor.MainButton or Enum.StudioStyleGuideColor.Button
+	)
+	button.TextColor3 = theme:GetColor(Enum.StudioStyleGuideColor.ButtonText)
+	local border = button:FindFirstChildOfClass("UIStroke")
+	if border then
+		border.Color = theme:GetColor(Enum.StudioStyleGuideColor.ButtonBorder)
+		border.Thickness = selected and 2 or 1
+	end
 end
 
 local function trackKeyChip(action, chip)
@@ -213,16 +272,17 @@ local function trackKeyChip(action, chip)
 	end
 end
 
-local function keyChip(parent, action)
+local function keyChip(parent, action, order)
 	local chip = Instance.new("TextLabel")
 	chip.Size = UDim2.fromOffset(0, 20)
 	chip.AutomaticSize = Enum.AutomaticSize.X
 	chip.Font = Enum.Font.GothamMedium
 	chip.TextSize = 11
 	chip.Text = Config.Keybinds[action]
+	chip.LayoutOrder = order or 0
 	chip.Parent = parent
 	Instance.new("UICorner", chip).CornerRadius = UDim.new(0, 3)
-	strokeBorder(chip)
+	strokeBorder(chip, Enum.StudioStyleGuideColor.ButtonBorder)
 	bindTheme(chip, "BackgroundColor3", Enum.StudioStyleGuideColor.CheckedFieldBackground)
 	bindTheme(chip, "TextColor3", Enum.StudioStyleGuideColor.MainText)
 	local inset = Instance.new("UIPadding")
@@ -250,29 +310,32 @@ local function field(parent, name, actions, order)
 	local r = row(parent, order)
 	local lb = label(r, name, 0, "main")
 	lb.Size = UDim2.new(0, 72, 1, 0)
-	local tb = textBox(r, "", 72)
-	for _, action in actions do
-		keyChip(r, action)
+	local controls = rightControls(r)
+	local tb = textBox(controls, "", 72, 0)
+	for index, action in actions do
+		keyChip(controls, action, index)
 	end
 	return tb
 end
 
-local function actionButton(parent, text, action, order)
+local function actionButton(parent, text, action, order, primary)
 	local r = row(parent, order)
+	r.Size = UDim2.new(1, 0, 0, 32)
 	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(0, 0, 0, 28)
+	b.Size = UDim2.new(0, 0, 0, 32)
 	b.Font = Enum.Font.GothamMedium
 	b.TextSize = 13
 	b.Text = text
+	b.LayoutOrder = 0
 	b.Parent = r
-	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
-	strokeBorder(b)
-	bindTheme(b, "BackgroundColor3", Enum.StudioStyleGuideColor.Button)
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+	strokeBorder(b, Enum.StudioStyleGuideColor.ButtonBorder)
+	bindTheme(b, "BackgroundColor3", primary and Enum.StudioStyleGuideColor.MainButton or Enum.StudioStyleGuideColor.Button)
 	bindTheme(b, "TextColor3", Enum.StudioStyleGuideColor.ButtonText)
 	local flex = Instance.new("UIFlexItem")
 	flex.FlexMode = Enum.UIFlexMode.Fill
 	flex.Parent = b
-	keyChip(r, action)
+	keyChip(r, action, 1)
 	return b
 end
 
@@ -284,120 +347,204 @@ scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 scroll.Parent = widget
 bindTheme(scroll, "BackgroundColor3", Enum.StudioStyleGuideColor.MainBackground)
 bindTheme(scroll, "ScrollBarImageColor3", Enum.StudioStyleGuideColor.ScrollBar)
-pad(scroll, 10)
-list(scroll, 6)
+pad(scroll, 12)
+list(scroll, 8)
 
-local title = label(scroll, "pseudoxd", 0, "main", 16)
+local headerCard = card(scroll, 0)
+local title = label(headerCard, "pseudoxd", 0, "main", 18)
 title.Font = Enum.Font.GothamBold
 
-local sessionLbl = label(scroll, "Session: idle", 1, "dim")
-local warnLbl = label(scroll, "", 2, "warn", 12)
+local sessionLbl = label(headerCard, "Session: idle", 1, "dim")
+local statusLbl = label(headerCard, "Ready", 2, "dim", 12)
+local warnLbl = label(headerCard, "", 3, "warn", 12)
 warnLbl.Visible = false
 
-local nameRow = row(scroll, 3)
+local setupCard = card(scroll, 1)
+sectionHeader(setupCard, "Setup", 0)
+
+local nameRow = row(setupCard, 1)
 label(nameRow, "Target model", 0, "main").Size = UDim2.new(0, 100, 1, 0)
-local targetBox = textBox(nameRow, Config.TargetName, 160)
+local targetBox = textBox(rightControls(nameRow), Config.TargetName, 160)
 
-local animNameRow = row(scroll, 4)
+local animNameRow = row(setupCard, 2)
 label(animNameRow, "Anim name", 0, "main").Size = UDim2.new(0, 100, 1, 0)
-local animBox = textBox(animNameRow, Config.AnimName, 160)
+local animBox = textBox(rightControls(animNameRow), Config.AnimName, 160)
 
-local startBtn = button(scroll, "Start session", 5)
-local exitBtn = button(scroll, "Exit session", 6)
+local startBtn = button(setupCard, "Start session", 3, true)
+local exitBtn = button(setupCard, "Exit session", 4)
 exitBtn.Visible = false
 
-local settingsHdr = label(scroll, "Lighting", 7, "header", 12)
-settingsHdr.Font = Enum.Font.GothamBold
+local lightingCard = card(scroll, 2)
+sectionHeader(lightingCard, "Lighting", 0)
 
 local function lightingBtnLabel()
 	return LightingModes.label(Config.LightingMode)
 end
 
-local lightRow = row(scroll, 8)
+local lightRow = row(lightingCard, 1)
 label(lightRow, "Mode", 0, "main").Size = UDim2.new(0, 48, 1, 0)
-local lightBtn = smallBtn(lightRow, lightingBtnLabel(), 260)
+local lightModeFrame, lightModeLayout = rightControls(lightRow)
+lightModeLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+local lightModeButtons = {}
+
+for index, entry in {
+	{ mode = "KeepEnvironment", label = "Keep sun" },
+	{ mode = "Flat", label = "Flat" },
+	{ mode = "AutumnFalling", label = "Autumn" },
+} do
+	local lightModeBtn = smallBtn(lightModeFrame, entry.label, 0, index)
+	lightModeBtn.Size = UDim2.new(0, 0, 0, 24)
+	lightModeBtn.TextSize = 11
+	local flex = Instance.new("UIFlexItem")
+	flex.FlexMode = Enum.UIFlexMode.Fill
+	flex.Parent = lightModeBtn
+	lightModeButtons[entry.mode] = lightModeBtn
+end
+
+local function refreshLightingMode()
+	for mode, lightModeBtn in lightModeButtons do
+		setSelectedStyle(lightModeBtn, Config.LightingMode == mode)
+	end
+end
 
 local bgSection = Instance.new("Frame")
 bgSection.BackgroundTransparency = 1
 bgSection.Size = UDim2.new(1, 0, 0, 0)
 bgSection.AutomaticSize = Enum.AutomaticSize.Y
-bgSection.LayoutOrder = 9
-bgSection.Parent = scroll
+bgSection.LayoutOrder = 2
+bgSection.Parent = lightingCard
 list(bgSection, 4)
 
-local bgHdr = label(bgSection, "Preview Background", 0, "header", 12)
-bgHdr.Font = Enum.Font.GothamBold
+sectionHeader(bgSection, "Background", 0)
 
 local bgRow = row(bgSection, 1)
-label(bgRow, "Plate", 0, "main").Size = UDim2.new(0, 48, 1, 0)
-local bgBtn = smallBtn(bgRow, "Gray", 100)
-local bgCycleBtn = smallBtn(bgRow, "Flash B/W", 110)
-local bgHint = label(bgSection, "", 2, "dim", 11)
+label(bgRow, "Backdrop", 0, "main").Size = UDim2.new(0, 56, 1, 0)
+local plateModeFrame, plateModeLayout = rightControls(bgRow)
+plateModeLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+local plateButtons = {}
+for index, entry in PREVIEW_BG do
+	local plateBtn = smallBtn(plateModeFrame, entry.name, 0, index)
+	plateBtn.Size = UDim2.new(0, 0, 0, 24)
+	plateBtn.TextSize = 11
+	local flex = Instance.new("UIFlexItem")
+	flex.FlexMode = Enum.UIFlexMode.Fill
+	flex.Parent = plateBtn
+	plateButtons[index] = plateBtn
+end
 
-local frameHdr = label(scroll, "Framing", 11, "header", 12)
-frameHdr.Font = Enum.Font.GothamBold
+local bgCycleRow = row(bgSection, 2)
+label(bgCycleRow, "Preview", 0, "main").Size = UDim2.new(0, 48, 1, 0)
+local previewModeFrame, previewModeLayout = rightControls(bgCycleRow)
+previewModeLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+local previewModeButtons = {}
+for index, entry in {
+	{ cycle = true, label = "Flash B/W" },
+	{ cycle = false, label = "Fixed color" },
+} do
+	local previewModeBtn = smallBtn(previewModeFrame, entry.label, 0, index)
+	previewModeBtn.Size = UDim2.new(0, 0, 0, 24)
+	previewModeBtn.TextSize = 11
+	local flex = Instance.new("UIFlexItem")
+	flex.FlexMode = Enum.UIFlexMode.Fill
+	flex.Parent = previewModeBtn
+	previewModeButtons[entry.cycle] = previewModeBtn
+end
 
-local heightBox = field(scroll, "Height", { "HeightUp", "HeightDown" }, 12)
-local pivotBox = field(scroll, "Pivot", { "PivotLeft", "PivotRight" }, 13)
-local depthBox = field(scroll, "Depth", { "DepthBack", "DepthForward" }, 14)
-local zoomBox = field(scroll, "Zoom", { "ZoomIn", "ZoomOut" }, 15)
-local frameBox = field(scroll, "Frame", { "FrameBack", "FrameForward" }, 16)
-local clipBox = field(scroll, "Clip", { "ClipBack", "ClipForward" }, 17)
-local animTimeBox = field(scroll, "Animation time", { "AnimBack", "AnimForward" }, 18)
+local bgHint = label(bgSection, "", 3, "dim", 11)
+
+local framingCard = card(scroll, 3)
+sectionHeader(framingCard, "Framing", 0)
+
+local heightBox = field(framingCard, "Height", { "HeightUp", "HeightDown" }, 1)
+local pivotBox = field(framingCard, "Pivot", { "PivotLeft", "PivotRight" }, 2)
+local depthBox = field(framingCard, "Depth", { "DepthBack", "DepthForward" }, 3)
+local zoomBox = field(framingCard, "Zoom", { "ZoomIn", "ZoomOut" }, 4)
+local frameBox = field(framingCard, "Frame", { "FrameBack", "FrameForward" }, 5)
+local clipBox = field(framingCard, "Clip", { "ClipBack", "ClipForward" }, 6)
+local animTimeBox = field(framingCard, "Animation time", { "AnimBack", "AnimForward" }, 7)
 heightBox.Text, pivotBox.Text, depthBox.Text = "0", "0", "0"
 zoomBox.Text, frameBox.Text, animTimeBox.Text = tostring(Config.Distance), "1", "0"
 clipBox.Text = "1"
 
-local poseLbl = label(scroll, "Clip name", 19, "dim", 12)
+local poseLbl = label(framingCard, "Clip name", 8, "dim", 12)
 
-local extraKeys = row(scroll, 20)
+local extraKeys = row(framingCard, 9)
 label(extraKeys, "Also", 0, "dim").Size = UDim2.new(0, 40, 1, 0)
-keyChip(extraKeys, "Flip")
-label(extraKeys, "flip", 0, "dim").Size = UDim2.new(0, 28, 1, 0)
-keyChip(extraKeys, "TogglePivot")
-label(extraKeys, "pivot", 0, "dim").Size = UDim2.new(0, 36, 1, 0)
-keyChip(extraKeys, "Pause")
-label(extraKeys, "pause", 0, "dim").Size = UDim2.new(0, 40, 1, 0)
+keyChip(extraKeys, "Flip", 1)
+label(extraKeys, "flip", 2, "dim").Size = UDim2.new(0, 28, 1, 0)
+keyChip(extraKeys, "TogglePivot", 3)
+label(extraKeys, "pivot", 4, "dim").Size = UDim2.new(0, 36, 1, 0)
+keyChip(extraKeys, "Pause", 5)
+label(extraKeys, "pause", 6, "dim").Size = UDim2.new(0, 40, 1, 0)
 
-local captureHdr = label(scroll, "Capture", 21, "header", 12)
-captureHdr.Font = Enum.Font.GothamBold
+local captureCard = card(scroll, 4)
+sectionHeader(captureCard, "Capture", 0)
 
-local oneBtn = actionButton(scroll, "Capture one", "CaptureOne", 22)
-local allBtn = actionButton(scroll, "Capture all", "CaptureAll", 23)
-local previewBtn = actionButton(scroll, "Preview", "Preview", 24)
+local allBtn = actionButton(captureCard, "Capture all", "CaptureAll", 1, true)
+local oneBtn = actionButton(captureCard, "Capture one", "CaptureOne", 2)
+local previewBtn = actionButton(captureCard, "Preview", "Preview", 3)
 
-local statusLbl = label(scroll, "Ready", 25, "dim", 12)
+local settingsCard = card(scroll, 5)
+sectionHeader(settingsCard, "Settings", 0)
 
-local settingsSectionHdr = label(scroll, "Settings", 26, "header", 12)
-settingsSectionHdr.Font = Enum.Font.GothamBold
-
-local debugRow = row(scroll, 27)
+local debugRow = row(settingsCard, 1)
 label(debugRow, "Debug logs", 0, "main").Size = UDim2.new(0, 90, 1, 0)
-local debugBtn = smallBtn(debugRow, Config.DebugLogs and "On" or "Off", 64)
+local debugBtn = smallBtn(rightControls(debugRow), Config.DebugLogs and "On" or "Off", 64)
 
-local qualityRow = row(scroll, 28)
-label(qualityRow, "Editor quality", 0, "main").Size = UDim2.new(0, 90, 1, 0)
-local qualityBox = textBox(qualityRow, tostring(Config.EditorQuality), 40)
-local qualityMaxBtn = smallBtn(qualityRow, "Max", 48)
-
-local temporalEffectsRow = row(scroll, 29)
-label(temporalEffectsRow, "Effects", 0, "main").Size = UDim2.new(0, 90, 1, 0)
-local temporalEffectsBtn = smallBtn(temporalEffectsRow, "", 64)
-
-local function refreshEffectCaptureButton()
-	temporalEffectsBtn.Text = Config.EffectCaptureMode == "Freeze" and "Frozen" or Config.EffectCaptureMode
+local function refreshDebugButton()
+	debugBtn.Text = Config.DebugLogs and "On" or "Off"
+	setSelectedStyle(debugBtn, Config.DebugLogs)
 end
 
-local keybindBtn = button(scroll, "Change keybinds", 30)
-local keybindSection = Instance.new("Frame")
-keybindSection.BackgroundTransparency = 1
-keybindSection.Size = UDim2.new(1, 0, 0, 0)
-keybindSection.AutomaticSize = Enum.AutomaticSize.Y
-keybindSection.LayoutOrder = 31
-keybindSection.Visible = false
-keybindSection.Parent = scroll
-list(keybindSection, 4)
-label(keybindSection, "Click a binding, then press a key. Esc cancels.", 0, "dim", 11)
+local qualityRow = row(settingsCard, 2)
+label(qualityRow, "Editor quality", 0, "main").Size = UDim2.new(0, 90, 1, 0)
+local qualityControls = rightControls(qualityRow)
+local qualityBox = textBox(qualityControls, tostring(Config.EditorQuality), 40, 0)
+local qualityMaxBtn = smallBtn(qualityControls, "Max", 48, 1)
+
+local temporalEffectsRow = row(settingsCard, 3)
+label(temporalEffectsRow, "Effects", 0, "main").Size = UDim2.new(0, 90, 1, 0)
+local effectModeFrame, effectModeLayout = rightControls(temporalEffectsRow)
+effectModeLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+local effectModeButtons = {}
+
+local function refreshEffectCaptureMode()
+	for mode, effectBtn in effectModeButtons do
+		setSelectedStyle(effectBtn, Config.EffectCaptureMode == mode)
+	end
+end
+
+local function setEffectCaptureMode(mode)
+	if Config.EffectCaptureMode == mode then
+		return
+	end
+	Config.EffectCaptureMode = mode
+	refreshEffectCaptureMode()
+	Config.save(plugin)
+end
+
+for index, entry in {
+	{ mode = "Freeze", label = "Frozen" },
+	{ mode = "Normal", label = "Normal" },
+	{ mode = "Disabled", label = "Disabled" },
+} do
+	local effectBtn = smallBtn(effectModeFrame, entry.label, 0, index)
+	effectBtn.Size = UDim2.new(0, 0, 0, 24)
+	local flex = Instance.new("UIFlexItem")
+	flex.FlexMode = Enum.UIFlexMode.Fill
+	flex.Parent = effectBtn
+	effectBtn.MouseButton1Click:Connect(function()
+		setEffectCaptureMode(entry.mode)
+	end)
+	effectModeButtons[entry.mode] = effectBtn
+end
+
+local keybindBtn = button(settingsCard, "Keyboard shortcuts", 4)
+local clearSettingsBtn = button(settingsCard, "Clear all settings", 5)
+
+local keybindCard = card(scroll, 6)
+sectionHeader(keybindCard, "Keyboard shortcuts", 0)
+label(keybindCard, "Click a binding, then press a key. Press Esc to cancel.", 1, "dim", 11)
 
 keyCapture = Instance.new("TextBox")
 keyCapture.Size = UDim2.fromOffset(1, 1)
@@ -475,20 +622,24 @@ for i, binding in {
 	{ "Capture one", "CaptureOne" },
 	{ "Capture all", "CaptureAll" },
 } do
-	local bindingRow = row(keybindSection, i)
+	local bindingRow = row(keybindCard, i + 1)
 	label(bindingRow, binding[1], 0, "main").Size = UDim2.new(0, 170, 1, 0)
-	keybindButton(bindingRow, binding[2])
+	keybindButton(rightControls(bindingRow), binding[2])
 end
 refreshKeybinds()
+keybindCard.Visible = false
+
+local function refreshKeybindButton()
+	setSelectedStyle(keybindBtn, keybindCard.Visible)
+end
 
 keybindBtn.MouseButton1Click:Connect(function()
-	keybindSection.Visible = not keybindSection.Visible
-	if not keybindSection.Visible then
+	keybindCard.Visible = not keybindCard.Visible
+	refreshKeybindButton()
+	if not keybindCard.Visible then
 		keyCapture:ReleaseFocus()
 	end
 end)
-
-local clearSettingsBtn = button(scroll, "Clear all settings", 32)
 
 -- epilepsy
 local notice = Instance.new("Frame")
@@ -519,7 +670,7 @@ local noticeBody = label(
 )
 noticeBody.TextXAlignment = Enum.TextXAlignment.Center
 
-local acceptBtn = button(notice, "I understand", 3)
+local acceptBtn = button(notice, "I understand", 3, true)
 acceptBtn.Size = UDim2.new(0, 160, 0, 32)
 acceptBtn.MouseButton1Click:Connect(function()
 	Config.EpilepsyAccepted = true
@@ -597,18 +748,16 @@ end
 local function refreshBgButton()
 	local entry = PREVIEW_BG[previewBgIndex]
 	local off = entry.color == nil
-	bgBtn.Text = entry.name
-	bgCycleBtn.Text = previewCyclePlates and "Flash B/W" or "Fixed color"
-	local theme = Studio.Theme
+	bgCycleRow.Visible = not off
+	for index, plateBtn in plateButtons do
+		setSelectedStyle(plateBtn, index == previewBgIndex)
+	end
+	for cycle, previewModeBtn in previewModeButtons do
+		setSelectedStyle(previewModeBtn, not off and cycle == previewCyclePlates)
+	end
 	if off then
-		bgCycleBtn.BackgroundColor3 = theme:GetColor(Enum.StudioStyleGuideColor.Button)
-		bgCycleBtn.TextColor3 = theme:GetColor(Enum.StudioStyleGuideColor.DimmedText)
-		bgHint.Text = "No plate. Flash B/W is ignored until a color is chosen."
+		bgHint.Text = "No backdrop selected."
 	else
-		bgCycleBtn.BackgroundColor3 = if previewCyclePlates
-			then theme:GetColor(Enum.StudioStyleGuideColor.CheckedFieldBackground)
-			else theme:GetColor(Enum.StudioStyleGuideColor.Button)
-		bgCycleBtn.TextColor3 = theme:GetColor(Enum.StudioStyleGuideColor.ButtonText)
 		if previewCyclePlates then
 			bgHint.Text = string.format(
 				"%s while framing, preview flashes B/W each frame.",
@@ -616,30 +765,43 @@ local function refreshBgButton()
 			)
 		else
 			bgHint.Text = string.format(
-				"%s plate for framing and preview.",
+				"%s backdrop for framing and preview.",
 				entry.name
 			)
 		end
 	end
 end
 
+local function refreshPreviewButton()
+	previewBtn.Text = previewing and "Stop preview" or "Preview"
+	setSelectedStyle(previewBtn, previewing)
+end
+
 local function bgStatusText()
 	local entry = PREVIEW_BG[previewBgIndex]
 	if entry.color == nil then
-		return "Plate Off, no background"
+		return "Backdrop Off, no background"
 	end
 	if previewCyclePlates then
-		return string.format("Plate %s, preview flashes B/W", entry.name)
+		return string.format("Backdrop %s, preview flashes B/W", entry.name)
 	end
-	return string.format("Plate %s, fixed on preview", entry.name)
+	return string.format("Backdrop %s, fixed on preview", entry.name)
+end
+
+local function refreshControlStates()
+	refreshLightingMode()
+	refreshBgButton()
+	refreshDebugButton()
+	refreshEffectCaptureMode()
+	refreshKeybindButton()
+	refreshPreviewButton()
 end
 
 applyTheme()
-refreshBgButton()
-refreshEffectCaptureButton()
+refreshControlStates()
 Studio.ThemeChanged:Connect(function()
 	applyTheme()
-	refreshBgButton()
+	refreshControlStates()
 end)
 
 local function syncPreviewBg()
@@ -794,7 +956,7 @@ local function stopPreview()
 		orbit.frame = 1
 		applyOrbit(true)
 	end
-	previewBtn.Text = "Preview"
+	refreshPreviewButton()
 	setStatus("Preview stopped")
 end
 
@@ -804,7 +966,7 @@ local function startPreview()
 	end
 	previewing = true
 	paused = false
-	previewBtn.Text = "Stop preview"
+	refreshPreviewButton()
 	setStatus("Preview")
 	local elapsed = 0
 	previewConn = RunService.RenderStepped:Connect(function(dt)
@@ -837,7 +999,6 @@ local function exitSession()
 	end
 	stopCamLock()
 	stopPreview()
-	destroyPreviewBg()
 	if pose then
 		PoseAnimation.destroy(pose)
 	end
@@ -1017,38 +1178,57 @@ startBtn.MouseButton1Click:Connect(function()
 end)
 exitBtn.MouseButton1Click:Connect(exitSession)
 
-lightBtn.MouseButton1Click:Connect(function()
-	Config.LightingMode = LightingModes.next(Config.LightingMode)
-	lightBtn.Text = lightingBtnLabel()
+local function setLightingMode(mode)
+	if Config.LightingMode == mode then
+		return
+	end
+	Config.LightingMode = mode
+	refreshLightingMode()
 	Config.save(plugin)
 	if active then
 		LightingModes.apply(Config.LightingMode)
 		refreshWarn()
 	end
 	setStatus(lightingBtnLabel())
-end)
+end
 
-bgBtn.MouseButton1Click:Connect(function()
-	previewBgIndex = (previewBgIndex % #PREVIEW_BG) + 1
-	refreshBgButton()
-	if active then
-		applyOrbit(true)
-	end
-	setStatus(bgStatusText())
-end)
+for mode, lightModeBtn in lightModeButtons do
+	local selectedMode = mode
+	lightModeBtn.MouseButton1Click:Connect(function()
+		setLightingMode(selectedMode)
+	end)
+end
 
-bgCycleBtn.MouseButton1Click:Connect(function()
-	previewCyclePlates = not previewCyclePlates
-	refreshBgButton()
-	if active and PREVIEW_BG[previewBgIndex].color then
-		applyOrbit(true)
-	end
-	setStatus(bgStatusText())
-end)
+for index, plateBtn in plateButtons do
+	local selectedIndex = index
+	plateBtn.MouseButton1Click:Connect(function()
+		previewBgIndex = selectedIndex
+		refreshBgButton()
+		if active then
+			applyOrbit(true)
+		end
+		setStatus(bgStatusText())
+	end)
+end
+
+for cycle, previewModeBtn in previewModeButtons do
+	local selectedCycle = cycle
+	previewModeBtn.MouseButton1Click:Connect(function()
+		if previewCyclePlates == selectedCycle then
+			return
+		end
+		previewCyclePlates = selectedCycle
+		refreshBgButton()
+		if active and PREVIEW_BG[previewBgIndex].color then
+			applyOrbit(true)
+		end
+		setStatus(bgStatusText())
+	end)
+end
 
 debugBtn.MouseButton1Click:Connect(function()
 	Config.DebugLogs = not Config.DebugLogs
-	debugBtn.Text = Config.DebugLogs and "On" or "Off"
+	refreshDebugButton()
 	Config.save(plugin)
 	print("[pseudoxd] Debug logs", Config.DebugLogs and "On" or "Off")
 end)
@@ -1057,18 +1237,6 @@ qualityBox.FocusLost:Connect(commitEditorQuality)
 qualityMaxBtn.MouseButton1Click:Connect(function()
 	qualityBox.Text = "21"
 	commitEditorQuality()
-end)
-
-temporalEffectsBtn.MouseButton1Click:Connect(function()
-	if Config.EffectCaptureMode == "Freeze" then
-		Config.EffectCaptureMode = "Normal"
-	elseif Config.EffectCaptureMode == "Normal" then
-		Config.EffectCaptureMode = "Disabled"
-	else
-		Config.EffectCaptureMode = "Freeze"
-	end
-	refreshEffectCaptureButton()
-	Config.save(plugin)
 end)
 
 clearSettingsBtn.MouseButton1Click:Connect(function()
@@ -1080,10 +1248,12 @@ clearSettingsBtn.MouseButton1Click:Connect(function()
 	refreshKeybinds()
 	targetBox.Text = Config.TargetName
 	animBox.Text = Config.AnimName
-	debugBtn.Text = "Off"
+	refreshDebugButton()
 	qualityBox.Text = tostring(Config.EditorQuality)
-	refreshEffectCaptureButton()
-	lightBtn.Text = lightingBtnLabel()
+	refreshEffectCaptureMode()
+	refreshLightingMode()
+	keybindCard.Visible = false
+	refreshKeybindButton()
 	previewBgIndex = 1
 	previewCyclePlates = true
 	refreshBgButton()
@@ -1108,8 +1278,6 @@ previewBtn.MouseButton1Click:Connect(function()
 		startPreview()
 	end
 end)
-
-lightBtn.Text = lightingBtnLabel()
 
 for _, tb in { heightBox, pivotBox, depthBox, zoomBox, frameBox, clipBox, animTimeBox } do
 	tb.Focused:Connect(function()

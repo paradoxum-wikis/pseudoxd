@@ -63,8 +63,6 @@ local LABELS = {
 	AutumnFalling = "Autumn Falling",
 }
 
-local CYCLE = { "KeepEnvironment", "Flat", "AutumnFalling" }
-
 local snap = nil
 local owned = {}
 
@@ -111,11 +109,6 @@ end
 
 function LightingModes.label(mode)
 	return LABELS[mode] or mode or "Keep sun"
-end
-
-function LightingModes.next(mode)
-	local i = table.find(CYCLE, mode) or 1
-	return CYCLE[(i % #CYCLE) + 1]
 end
 
 function LightingModes.beginSession()
