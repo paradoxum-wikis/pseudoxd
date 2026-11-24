@@ -371,12 +371,16 @@ local statusLbl = label(headerCard, "Ready", 2, "dim", 12)
 local warnLbl = label(headerCard, "", 3, "warn", 12)
 warnLbl.Visible = false
 
+local function setStatus(msg)
+	statusLbl.Text = msg
+end
+
 local setupCard = card(scroll, 1)
 sectionHeader(setupCard, "Setup", 0)
 
 local modeRow = row(setupCard, 1)
 label(modeRow, "Target mode", 0, "main").Size = UDim2.new(0, 100, 1, 0)
-local modeFrame, modeLayout = rightControls(modeRow)
+local modeFrame = rightControls(modeRow)
 local autoModeBtn = smallBtn(modeFrame, "Auto", 54, 0)
 autoModeBtn.Size = UDim2.new(0, 54, 0, 24)
 autoModeBtn.TextSize = 11
@@ -395,7 +399,7 @@ list(autoSection, 4)
 
 local autoTargetRow = row(autoSection, 0)
 label(autoTargetRow, "Target", 0, "main").Size = UDim2.new(0, 100, 1, 0)
-local autoTargetControls, autoTargetLayout = rightControls(autoTargetRow)
+local autoTargetControls = rightControls(autoTargetRow)
 local targetPickBtn = smallBtn(autoTargetControls, "None (select in Explorer)", 114, 0)
 targetPickBtn.TextSize = 11
 targetPickBtn.TextTruncate = Enum.TextTruncate.AtEnd
@@ -407,7 +411,7 @@ autoPickTargetBtn.TextSize = 11
 
 local autoAnimRow = row(autoSection, 1)
 label(autoAnimRow, "Animation", 0, "main").Size = UDim2.new(0, 100, 1, 0)
-local autoAnimControls, autoAnimLayout = rightControls(autoAnimRow)
+local autoAnimControls = rightControls(autoAnimRow)
 local animPickBtn = smallBtn(autoAnimControls, "None (select in Explorer)", 114, 0)
 animPickBtn.TextSize = 11
 animPickBtn.TextTruncate = Enum.TextTruncate.AtEnd
@@ -445,18 +449,47 @@ local function findClipInstance(m, clipName)
 	if not m or not m:IsA("Model") then
 		return nil
 	end
+	local nested = {}
 	for _, c in m:GetChildren() do
 		if c:IsA("AnimationClip") and (clipName == "" or c.Name == clipName) then
 			return c
+		elseif c:IsA("Model") then
+			table.insert(nested, c)
 		end
 	end
-	for _, c in m:GetChildren() do
-		if c:IsA("Model") then
-			for _, subC in c:GetChildren() do
-				if subC:IsA("AnimationClip") and (clipName == "" or subC.Name == clipName) then
-					return subC
-				end
+	for _, child in nested do
+		local found = findClipInstance(child, clipName)
+		if found then
+			return found
+		end
+	end
+	return nil
+end
+
+local function modelFromSelection(sel)
+	if not sel then
+		return nil
+	end
+	for _, item in sel do
+		if item:IsA("Model") then
+			return item
+		elseif item:IsA("Folder") then
+			local m = item:FindFirstChildWhichIsA("Model")
+			if m then
+				return m
 			end
+		end
+	end
+	return nil
+end
+
+local function clipFromSelection(sel)
+	if not sel then
+		return nil
+	end
+	for _, item in sel do
+		if item:IsA("AnimationClip") then
+			return item
 		end
 	end
 	return nil
@@ -497,12 +530,14 @@ local function setAutoClip(clip)
 	detectedClip = clip
 	if clip then
 		Config.AnimName = clip.Name
-		local m = clip:FindFirstAncestorWhichIsA("Model")
-		if m and (not detectedTarget or not clip:IsDescendantOf(detectedTarget)) then
-			if m.Parent and m.Parent:IsA("Model") then
-				detectedTarget = m.Parent
-			else
-				detectedTarget = m
+		if not detectedTarget or not clip:IsDescendantOf(detectedTarget) then
+			local m = clip:FindFirstAncestorWhichIsA("Model")
+			if m then
+				local top = m
+				while top.Parent and top.Parent:IsA("Model") do
+					top = top.Parent
+				end
+				detectedTarget = top
 			end
 		end
 	end
@@ -516,21 +551,7 @@ local function refreshTargetMode()
 	autoSection.Visible = not isClassic
 	classicSection.Visible = isClassic
 	if not isClassic and not detectedTarget then
-		local sel = game:GetService("Selection"):Get()
-		local found = nil
-		if sel and #sel > 0 then
-			for _, item in sel do
-				if item:IsA("Model") then
-					found = item
-					break
-				elseif item:IsA("Folder") then
-					found = item:FindFirstChildWhichIsA("Model")
-					if found then
-						break
-					end
-				end
-			end
-		end
+		local found = modelFromSelection(game:GetService("Selection"):Get())
 		if not found and Config.TargetName ~= "" then
 			found = Session.findTarget(Config.TargetName)
 		end
@@ -579,22 +600,7 @@ autoPickTargetBtn.MouseButton1Click:Connect(function()
 	if active then
 		return
 	end
-	local sel = game:GetService("Selection"):Get()
-	local found = nil
-	if sel and #sel > 0 then
-		for _, item in sel do
-			if item:IsA("Model") then
-				found = item
-				break
-			elseif item:IsA("Folder") then
-				found = item:FindFirstChildWhichIsA("Model")
-				if found then
-					break
-				end
-			end
-		end
-	end
-
+	local found = modelFromSelection(game:GetService("Selection"):Get())
 	if found then
 		setAutoTarget(found)
 		setStatus("Target: " .. found.Name)
@@ -608,23 +614,29 @@ autoPickAnimBtn.MouseButton1Click:Connect(function()
 	if active then
 		return
 	end
-	local sel = game:GetService("Selection"):Get()
-	local found = nil
-	if sel and #sel > 0 then
-		for _, item in sel do
-			if item:IsA("AnimationClip") then
-				found = item
-				break
-			end
-		end
-	end
-
+	local found = clipFromSelection(game:GetService("Selection"):Get())
 	if found then
 		setAutoClip(found)
 		setStatus("Animation: " .. found.Name)
 		Config.save(plugin)
 	else
 		setStatus("Select an Animation in Explorer")
+	end
+end)
+
+game:GetService("Selection").SelectionChanged:Connect(function()
+	if active or Config.TargetMode ~= "Auto" then
+		return
+	end
+	local sel = game:GetService("Selection"):Get()
+	local clip = clipFromSelection(sel)
+	if clip then
+		setAutoClip(clip)
+		return
+	end
+	local m = modelFromSelection(sel)
+	if m then
+		setAutoTarget(m)
 	end
 end)
 
@@ -934,10 +946,6 @@ if not Config.EpilepsyAccepted then
 end
 
 -- helpers
-local function setStatus(msg)
-	statusLbl.Text = msg
-end
-
 local function qualityLevel(n)
 	n = math.clamp(math.floor(n), 1, 21)
 	return Enum.QualityLevel["Level" .. string.format("%02d", n)]
@@ -1242,10 +1250,12 @@ local function startPreview()
 end
 
 local function readSettingsFromUI()
-	Config.TargetName = targetBox.Text ~= "" and targetBox.Text or Config.TargetName
-	Config.AnimName = animBox.Text ~= "" and animBox.Text or Config.AnimName
-	targetBox.Text = Config.TargetName
-	animBox.Text = Config.AnimName
+	if Config.TargetMode == "Classic" then
+		Config.TargetName = targetBox.Text ~= "" and targetBox.Text or Config.TargetName
+		Config.AnimName = animBox.Text ~= "" and animBox.Text or Config.AnimName
+		targetBox.Text = Config.TargetName
+		animBox.Text = Config.AnimName
+	end
 	Config.save(plugin)
 end
 
@@ -1298,17 +1308,12 @@ local function startSession()
 		"session",
 		"start",
 		model:GetFullName(),
-		"animName=" .. Config.AnimName
+		"animName=" .. Config.AnimName,
+		"mode=" .. tostring(Config.TargetMode)
 	)
 
 	snap = Session.snapshot(model)
 	target = model
-	local rootPart = model.PrimaryPart
-		or model:FindFirstChild("HumanoidRootPart")
-		or model:FindFirstChildWhichIsA("BasePart")
-	if rootPart then
-		rootPart.Anchored = true
-	end
 
 	renderingSnap = snapshotRendering()
 	applyEditorQuality()
@@ -1317,8 +1322,9 @@ local function startSession()
 	LightingModes.apply(Config.LightingMode)
 
 	orbit = CameraOrbit.new(model, Config)
-	local seqs = PoseAnimation.listSequences(model, Config.AnimName)
-	pose = PoseAnimation.new(model, seqs)
+	local seqs, rigs = PoseAnimation.listSequences(model, Config.AnimName, isClassic)
+	pose = PoseAnimation.new(model, seqs, rigs)
+	local unanchored, loosened = Session.preparePose(model, pose)
 
 	setSessionUi(true)
 	refreshWarn()
@@ -1326,10 +1332,22 @@ local function startSession()
 	applyOrbit(true)
 	startCamLock()
 	plugin:Activate(true)
+	local extra = ""
+	if unanchored > 0 then
+		extra ..= ", unanchored " .. unanchored
+	end
+	if loosened > 0 then
+		extra ..= ", freed " .. loosened .. " aligns"
+	end
 	if #seqs == 0 then
-		setStatus(string.format("Started (0 clips named '%s')", Config.AnimName))
+		setStatus(string.format("Started (0 clips named '%s'%s)", Config.AnimName, extra))
 	else
-		setStatus(string.format("Started (%d clip%s)", #seqs, #seqs == 1 and "" or "s"))
+		local rigCount = pose and #pose.rigList or 1
+		if isClassic or rigCount <= 1 then
+			setStatus(string.format("Started (%d clip%s%s%s)", #seqs, #seqs == 1 and "" or "s", isClassic and " [Classic]" or "", extra))
+		else
+			setStatus(string.format("Started (%d rigs, %d clip%s%s)", rigCount, #seqs, #seqs == 1 and "" or "s", extra))
+		end
 	end
 end
 
@@ -1520,6 +1538,7 @@ clearSettingsBtn.MouseButton1Click:Connect(function()
 	qualityBox.Text = tostring(Config.EditorQuality)
 	refreshEffectCaptureMode()
 	refreshLightingMode()
+	refreshTargetMode()
 	keybindCard.Visible = false
 	refreshKeybindButton()
 	previewBgIndex = 1

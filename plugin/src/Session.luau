@@ -1,75 +1,98 @@
 local Session = {}
 
+local function asModel(inst: Instance?): Model?
+	if not inst then
+		return nil
+	end
+	if inst:IsA("Model") then
+		return inst
+	end
+	if inst:IsA("Folder") then
+		return inst:FindFirstChildWhichIsA("Model")
+	end
+	return nil
+end
+
 function Session.findTarget(nameOrInst)
 	if typeof(nameOrInst) == "Instance" then
-		if nameOrInst:IsA("Model") then
-			return nameOrInst
-		elseif nameOrInst:IsA("Folder") then
-			local m = nameOrInst:FindFirstChildWhichIsA("Model")
-			if m then
-				return m
-			end
-		end
+		return asModel(nameOrInst)
 	end
 
 	if type(nameOrInst) ~= "string" or nameOrInst == "" then
 		return nil
 	end
 
-	-- 1. Direct workspace child
-	local inst = workspace:FindFirstChild(nameOrInst)
+	local inst = asModel(workspace:FindFirstChild(nameOrInst))
 	if inst then
-		if inst:IsA("Model") then
-			return inst
-		elseif inst:IsA("Folder") then
-			local m = inst:FindFirstChildWhichIsA("Model")
-			if m then
-				return m
-			end
-		end
+		return inst
 	end
 
-	-- 2. Dot-separated path navigation (e.g. "Cursed Horse.Model")
 	local current: Instance? = workspace
 	for part in string.gmatch(nameOrInst, "[^./\\]+") do
 		if current then
 			current = current:FindFirstChild(part)
 		end
 	end
-	if current and current:IsA("Model") then
-		return current
-	elseif current and current:IsA("Folder") then
-		local m = current:FindFirstChildWhichIsA("Model")
-		if m then
-			return m
-		end
+	inst = asModel(current)
+	if inst then
+		return inst
 	end
 
-	-- 3. Recursive search fallback
-	local found = workspace:FindFirstChild(nameOrInst, true)
-	if found then
-		if found:IsA("Model") then
-			return found
-		elseif found:IsA("Folder") then
-			local m = found:FindFirstChildWhichIsA("Model")
-			if m then
-				return m
+	return asModel(workspace:FindFirstChild(nameOrInst, true))
+end
+
+local function isPoseConstraint(d)
+	return d:IsA("AlignPosition")
+		or d:IsA("AlignOrientation")
+		or d:IsA("BodyPosition")
+		or d:IsA("BodyGyro")
+end
+
+function Session.preparePose(model, pose)
+	local roots = {}
+	local function addRoot(rig)
+		local rp = rig.PrimaryPart
+			or rig:FindFirstChild("HumanoidRootPart")
+			or rig:FindFirstChildWhichIsA("BasePart")
+		if rp then
+			roots[rp] = true
+		end
+	end
+	addRoot(model)
+	if pose then
+		for _, info in pose.rigList do
+			addRoot(info.rig)
+		end
+	end
+	local unanchored, constraints = 0, 0
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			local shouldAnchor = roots[d] == true
+			if d.Anchored ~= shouldAnchor then
+				if not shouldAnchor then
+					unanchored += 1
+				end
+				d.Anchored = shouldAnchor
 			end
+		elseif isPoseConstraint(d) and d.Enabled then
+			d.Enabled = false
+			constraints += 1
 		end
 	end
-
-	return nil
+	return unanchored, constraints
 end
 
 function Session.snapshot(model)
 	local cam = workspace.CurrentCamera
-	local joints, anchored, parked = {}, {}, {}
+	local joints, anchored, constraints, parked = {}, {}, {}, {}
 
 	for _, d in model:GetDescendants() do
 		if d:IsA("Bone") or d:IsA("Motor6D") then
 			joints[d] = d.Transform
 		elseif d:IsA("BasePart") then
 			anchored[d] = d.Anchored
+		elseif isPoseConstraint(d) then
+			constraints[d] = d.Enabled
 		end
 	end
 
@@ -91,6 +114,7 @@ function Session.snapshot(model)
 		modelPivot = model:GetPivot(),
 		joints = joints,
 		anchored = anchored,
+		constraints = constraints,
 		camType = cam.CameraType,
 		camFov = cam.FieldOfView,
 		camCFrame = cam.CFrame,
@@ -112,6 +136,13 @@ function Session.restore(snap)
 		for part, was in snap.anchored do
 			if part.Parent then
 				part.Anchored = was
+			end
+		end
+		if snap.constraints then
+			for inst, was in snap.constraints do
+				if inst.Parent then
+					inst.Enabled = was
+				end
 			end
 		end
 	end
