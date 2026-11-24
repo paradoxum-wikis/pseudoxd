@@ -374,17 +374,71 @@ warnLbl.Visible = false
 local setupCard = card(scroll, 1)
 sectionHeader(setupCard, "Setup", 0)
 
-local nameRow = row(setupCard, 1)
+local modeRow = row(setupCard, 1)
+label(modeRow, "Target mode", 0, "main").Size = UDim2.new(0, 100, 1, 0)
+local modeFrame, modeLayout = rightControls(modeRow)
+local autoModeBtn = smallBtn(modeFrame, "Auto", 54, 0)
+autoModeBtn.Size = UDim2.new(0, 54, 0, 24)
+autoModeBtn.TextSize = 11
+local classicModeBtn = smallBtn(modeFrame, "Classic", 54, 1)
+classicModeBtn.Size = UDim2.new(0, 54, 0, 24)
+classicModeBtn.TextSize = 11
+
+-- AUTO MODE CONTAINER
+local autoSection = Instance.new("Frame")
+autoSection.BackgroundTransparency = 1
+autoSection.Size = UDim2.new(1, 0, 0, 0)
+autoSection.AutomaticSize = Enum.AutomaticSize.Y
+autoSection.LayoutOrder = 2
+autoSection.Parent = setupCard
+list(autoSection, 4)
+
+-- CLASSIC MODE CONTAINER
+local classicSection = Instance.new("Frame")
+classicSection.BackgroundTransparency = 1
+classicSection.Size = UDim2.new(1, 0, 0, 0)
+classicSection.AutomaticSize = Enum.AutomaticSize.Y
+classicSection.LayoutOrder = 3
+classicSection.Parent = setupCard
+list(classicSection, 4)
+
+local nameRow = row(classicSection, 0)
 label(nameRow, "Target model", 0, "main").Size = UDim2.new(0, 100, 1, 0)
 local targetBox = textBox(rightControls(nameRow), Config.TargetName, 160)
 
-local animNameRow = row(setupCard, 2)
+local animNameRow = row(classicSection, 1)
 label(animNameRow, "Anim name", 0, "main").Size = UDim2.new(0, 100, 1, 0)
 local animBox = textBox(rightControls(animNameRow), Config.AnimName, 160)
 
-local startBtn = button(setupCard, "Start session", 3, true)
-local exitBtn = button(setupCard, "Exit session", 4)
+local startBtn = button(setupCard, "Start session", 4, true)
+local exitBtn = button(setupCard, "Exit session", 5)
 exitBtn.Visible = false
+
+local function refreshTargetMode()
+	local isClassic = Config.TargetMode == "Classic"
+	setSelectedStyle(autoModeBtn, not isClassic)
+	setSelectedStyle(classicModeBtn, isClassic)
+	autoSection.Visible = not isClassic
+	classicSection.Visible = isClassic
+end
+
+autoModeBtn.MouseButton1Click:Connect(function()
+	if active then
+		return
+	end
+	Config.TargetMode = "Auto"
+	refreshTargetMode()
+	Config.save(plugin)
+end)
+
+classicModeBtn.MouseButton1Click:Connect(function()
+	if active then
+		return
+	end
+	Config.TargetMode = "Classic"
+	refreshTargetMode()
+	Config.save(plugin)
+end)
 
 local lightingCard = card(scroll, 2)
 sectionHeader(lightingCard, "Lighting", 0)
@@ -797,6 +851,7 @@ local function bgStatusText()
 end
 
 local function refreshControlStates()
+	refreshTargetMode()
 	refreshLightingMode()
 	refreshBgButton()
 	refreshDebugButton()
@@ -837,6 +892,8 @@ local function setSessionUi(on)
 	exitBtn.Visible = on
 	targetBox.TextEditable = not on
 	animBox.TextEditable = not on
+	autoModeBtn.Active = not on
+	classicModeBtn.Active = not on
 	if on and target then
 		sessionLbl.Text = "Session: " .. target.Name
 	else

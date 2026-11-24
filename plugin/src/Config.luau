@@ -38,6 +38,7 @@ local DEFAULTS = {
 	ZoomMax = 50,
 	AnimStep = 0.1,
 	PreviewFps = 10,
+	TargetMode = "Auto",
 	TargetName = "Target",
 	AnimName = "Animation",
 	LightingMode = "KeepEnvironment",
@@ -59,6 +60,7 @@ local KEYS = {
 	"CropPad",
 	"Distance",
 	"LightingMode",
+	"TargetMode",
 	"TargetName",
 	"AnimName",
 	"EditorQuality",
@@ -78,6 +80,9 @@ function Config.load(plugin)
 				Config[k] = v
 			end
 		end
+	end
+	if Config.TargetMode ~= "Auto" and Config.TargetMode ~= "Classic" then
+		Config.TargetMode = "Auto"
 	end
 	if
 		plugin:GetSetting("pseudoxd_EffectCaptureMode") == nil
