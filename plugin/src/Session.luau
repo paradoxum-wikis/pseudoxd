@@ -1,8 +1,64 @@
 local Session = {}
 
-function Session.findTarget(name)
-	local inst = workspace:FindFirstChild(name)
-	return (inst and inst:IsA("Model")) and inst or nil
+function Session.findTarget(nameOrInst)
+	if typeof(nameOrInst) == "Instance" then
+		if nameOrInst:IsA("Model") then
+			return nameOrInst
+		elseif nameOrInst:IsA("Folder") then
+			local m = nameOrInst:FindFirstChildWhichIsA("Model")
+			if m then
+				return m
+			end
+		end
+	end
+
+	if type(nameOrInst) ~= "string" or nameOrInst == "" then
+		return nil
+	end
+
+	-- 1. Direct workspace child
+	local inst = workspace:FindFirstChild(nameOrInst)
+	if inst then
+		if inst:IsA("Model") then
+			return inst
+		elseif inst:IsA("Folder") then
+			local m = inst:FindFirstChildWhichIsA("Model")
+			if m then
+				return m
+			end
+		end
+	end
+
+	-- 2. Dot-separated path navigation (e.g. "Cursed Horse.Model")
+	local current: Instance? = workspace
+	for part in string.gmatch(nameOrInst, "[^./\\]+") do
+		if current then
+			current = current:FindFirstChild(part)
+		end
+	end
+	if current and current:IsA("Model") then
+		return current
+	elseif current and current:IsA("Folder") then
+		local m = current:FindFirstChildWhichIsA("Model")
+		if m then
+			return m
+		end
+	end
+
+	-- 3. Recursive search fallback
+	local found = workspace:FindFirstChild(nameOrInst, true)
+	if found then
+		if found:IsA("Model") then
+			return found
+		elseif found:IsA("Folder") then
+			local m = found:FindFirstChildWhichIsA("Model")
+			if m then
+				return m
+			end
+		end
+	end
+
+	return nil
 end
 
 function Session.snapshot(model)
@@ -18,7 +74,13 @@ function Session.snapshot(model)
 	end
 
 	for _, obj in workspace:GetChildren() do
-		if obj ~= model and obj ~= workspace.Terrain and not obj:IsA("Terrain") and not obj:IsA("Camera") then
+		if
+			obj ~= model
+			and not model:IsDescendantOf(obj)
+			and obj ~= workspace.Terrain
+			and not obj:IsA("Terrain")
+			and not obj:IsA("Camera")
+		then
 			table.insert(parked, { inst = obj, parent = obj.Parent })
 			obj.Parent = nil
 		end

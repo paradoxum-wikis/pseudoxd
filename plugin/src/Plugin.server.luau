@@ -393,6 +393,30 @@ autoSection.LayoutOrder = 2
 autoSection.Parent = setupCard
 list(autoSection, 4)
 
+local autoTargetRow = row(autoSection, 0)
+label(autoTargetRow, "Target", 0, "main").Size = UDim2.new(0, 100, 1, 0)
+local autoTargetControls, autoTargetLayout = rightControls(autoTargetRow)
+local targetPickBtn = smallBtn(autoTargetControls, "None (select in Explorer)", 114, 0)
+targetPickBtn.TextSize = 11
+targetPickBtn.TextTruncate = Enum.TextTruncate.AtEnd
+local flexTarget = Instance.new("UIFlexItem")
+flexTarget.FlexMode = Enum.UIFlexMode.Fill
+flexTarget.Parent = targetPickBtn
+local autoPickTargetBtn = smallBtn(autoTargetControls, "Pick", 42, 1)
+autoPickTargetBtn.TextSize = 11
+
+local autoAnimRow = row(autoSection, 1)
+label(autoAnimRow, "Animation", 0, "main").Size = UDim2.new(0, 100, 1, 0)
+local autoAnimControls, autoAnimLayout = rightControls(autoAnimRow)
+local animPickBtn = smallBtn(autoAnimControls, "None (select in Explorer)", 114, 0)
+animPickBtn.TextSize = 11
+animPickBtn.TextTruncate = Enum.TextTruncate.AtEnd
+local flexAnim = Instance.new("UIFlexItem")
+flexAnim.FlexMode = Enum.UIFlexMode.Fill
+flexAnim.Parent = animPickBtn
+local autoPickAnimBtn = smallBtn(autoAnimControls, "Pick", 42, 1)
+autoPickAnimBtn.TextSize = 11
+
 -- CLASSIC MODE CONTAINER
 local classicSection = Instance.new("Frame")
 classicSection.BackgroundTransparency = 1
@@ -414,12 +438,104 @@ local startBtn = button(setupCard, "Start session", 4, true)
 local exitBtn = button(setupCard, "Exit session", 5)
 exitBtn.Visible = false
 
+local detectedTarget = nil
+local detectedClip = nil
+
+local function findClipInstance(m, clipName)
+	if not m or not m:IsA("Model") then
+		return nil
+	end
+	for _, c in m:GetChildren() do
+		if c:IsA("AnimationClip") and (clipName == "" or c.Name == clipName) then
+			return c
+		end
+	end
+	for _, c in m:GetChildren() do
+		if c:IsA("Model") then
+			for _, subC in c:GetChildren() do
+				if subC:IsA("AnimationClip") and (clipName == "" or subC.Name == clipName) then
+					return subC
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function updateAutoUI()
+	if detectedTarget then
+		targetPickBtn.Text = detectedTarget.Name
+		Config.TargetName = detectedTarget.Name
+	else
+		targetPickBtn.Text = "None (select in Explorer)"
+	end
+
+	if detectedClip and detectedClip.Parent then
+		animPickBtn.Text = detectedClip.Name
+		Config.AnimName = detectedClip.Name
+	elseif Config.AnimName ~= "" and Config.AnimName ~= "Animation" then
+		animPickBtn.Text = Config.AnimName
+	else
+		animPickBtn.Text = "None (select in Explorer)"
+	end
+end
+
+local function setAutoTarget(m)
+	detectedTarget = m
+	if m then
+		if not detectedClip or not detectedClip.Parent or not detectedClip:IsDescendantOf(m) then
+			detectedClip = findClipInstance(m, Config.AnimName) or findClipInstance(m, "")
+			if detectedClip then
+				Config.AnimName = detectedClip.Name
+			end
+		end
+	end
+	updateAutoUI()
+end
+
+local function setAutoClip(clip)
+	detectedClip = clip
+	if clip then
+		Config.AnimName = clip.Name
+		local m = clip:FindFirstAncestorWhichIsA("Model")
+		if m and (not detectedTarget or not clip:IsDescendantOf(detectedTarget)) then
+			if m.Parent and m.Parent:IsA("Model") then
+				detectedTarget = m.Parent
+			else
+				detectedTarget = m
+			end
+		end
+	end
+	updateAutoUI()
+end
+
 local function refreshTargetMode()
 	local isClassic = Config.TargetMode == "Classic"
 	setSelectedStyle(autoModeBtn, not isClassic)
 	setSelectedStyle(classicModeBtn, isClassic)
 	autoSection.Visible = not isClassic
 	classicSection.Visible = isClassic
+	if not isClassic and not detectedTarget then
+		local sel = game:GetService("Selection"):Get()
+		local found = nil
+		if sel and #sel > 0 then
+			for _, item in sel do
+				if item:IsA("Model") then
+					found = item
+					break
+				elseif item:IsA("Folder") then
+					found = item:FindFirstChildWhichIsA("Model")
+					if found then
+						break
+					end
+				end
+			end
+		end
+		if not found and Config.TargetName ~= "" then
+			found = Session.findTarget(Config.TargetName)
+		end
+		setAutoTarget(found)
+	end
 end
 
 autoModeBtn.MouseButton1Click:Connect(function()
@@ -438,6 +554,78 @@ classicModeBtn.MouseButton1Click:Connect(function()
 	Config.TargetMode = "Classic"
 	refreshTargetMode()
 	Config.save(plugin)
+end)
+
+targetPickBtn.MouseButton1Click:Connect(function()
+	if detectedTarget and detectedTarget.Parent then
+		game:GetService("Selection"):Set({ detectedTarget })
+	end
+end)
+
+animPickBtn.MouseButton1Click:Connect(function()
+	if detectedClip and detectedClip.Parent then
+		game:GetService("Selection"):Set({ detectedClip })
+	elseif detectedTarget then
+		local clip = findClipInstance(detectedTarget, Config.AnimName) or findClipInstance(detectedTarget, "")
+		if clip then
+			detectedClip = clip
+			game:GetService("Selection"):Set({ clip })
+			updateAutoUI()
+		end
+	end
+end)
+
+autoPickTargetBtn.MouseButton1Click:Connect(function()
+	if active then
+		return
+	end
+	local sel = game:GetService("Selection"):Get()
+	local found = nil
+	if sel and #sel > 0 then
+		for _, item in sel do
+			if item:IsA("Model") then
+				found = item
+				break
+			elseif item:IsA("Folder") then
+				found = item:FindFirstChildWhichIsA("Model")
+				if found then
+					break
+				end
+			end
+		end
+	end
+
+	if found then
+		setAutoTarget(found)
+		setStatus("Target: " .. found.Name)
+		Config.save(plugin)
+	else
+		setStatus("Select a Model in Explorer")
+	end
+end)
+
+autoPickAnimBtn.MouseButton1Click:Connect(function()
+	if active then
+		return
+	end
+	local sel = game:GetService("Selection"):Get()
+	local found = nil
+	if sel and #sel > 0 then
+		for _, item in sel do
+			if item:IsA("AnimationClip") then
+				found = item
+				break
+			end
+		end
+	end
+
+	if found then
+		setAutoClip(found)
+		setStatus("Animation: " .. found.Name)
+		Config.save(plugin)
+	else
+		setStatus("Select an Animation in Explorer")
+	end
 end)
 
 local lightingCard = card(scroll, 2)
@@ -894,6 +1082,10 @@ local function setSessionUi(on)
 	animBox.TextEditable = not on
 	autoModeBtn.Active = not on
 	classicModeBtn.Active = not on
+	targetPickBtn.Active = not on
+	autoPickTargetBtn.Active = not on
+	animPickBtn.Active = not on
+	autoPickAnimBtn.Active = not on
 	if on and target then
 		sessionLbl.Text = "Session: " .. target.Name
 	else
@@ -1087,10 +1279,18 @@ local function startSession()
 		return
 	end
 	readSettingsFromUI()
-	local model = Session.findTarget(Config.TargetName)
+	local isClassic = Config.TargetMode == "Classic"
+
+	local model
+	if not isClassic and detectedTarget and detectedTarget.Parent then
+		model = detectedTarget
+	else
+		model = Session.findTarget(Config.TargetName)
+	end
 	if not model then
-		setStatus("No Workspace." .. Config.TargetName)
-		warn("[pseudoxd] No Workspace." .. Config.TargetName)
+		local msg = isClassic and ("No Workspace." .. Config.TargetName) or "Select a Model in Explorer"
+		setStatus(msg)
+		warn("[pseudoxd] " .. msg)
 		return
 	end
 
