@@ -20,6 +20,20 @@ To attach an animation to a model, put an `KeyframeSequence` inside of it. Multi
 
 To export a sprite, go to `pseudoxd_output` inside `StarterGui`. You can either export either the whole folder or the individual files found inside of it. You may do this by right-clicking and selecting "Export as Obj", the sprites will be exported to the same location as the "model".
 
+## FAQ
+
+**What's the difference between Depth and Zoom?**
+
+- Depth pushes your pivot point inwards/outwards, changing the point which the camera rotates around.
+
+**How do I cycle between multiple animations for a model?**
+
+- A model can have multiple `KeyframeSequence` attached to it, you can then cycle through them with the Clip keys.
+
+**How do I capture a model that has 2 separate models in 1, with their own animations?**
+
+- Models can be nested inside of each other with their own `KeyframeSequence` and the session will discover them automatically.
+
 ## Terms of Use
 
 This plugin (with the exception of [Viewer](./viewer)) is source-available to invited members and is **NOT** open-source. You may not redistribute the source code or its binaries without explicit permission from the author. For more information, please contact t7ru directly.
