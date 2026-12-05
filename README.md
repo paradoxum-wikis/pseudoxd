@@ -4,7 +4,9 @@
 
 ## Installation
 
-Head to the [releases](https://github.com/paradoxum-wikis/pseudoxd/releases) page to download the latest version, then drag the downloaded `rbxm` into your Roblox Studio plugins folder:
+The plugin can be obtained via the Roblox [Creator Store](https://create.roblox.com/store/asset/87730204526452/pseudoxd), or done so manually.
+
+To install it manually, head to the [releases](https://github.com/paradoxum-wikis/pseudoxd/releases) page to download the latest version, then drag the downloaded `rbxm` into your Roblox Studio plugins folder:
 
 - Windows: Windows + R > `%localappdata%\Roblox\Plugins` > Enter
 - macOS: Finder > Command + Shift + G > `~/Library/Roblox/Plugins` > Enter
