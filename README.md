@@ -34,6 +34,6 @@ To export a sprite, go to `pseudoxd_output` inside `StarterGui`. You can either 
 
 - Models can be nested inside of each other with their own `KeyframeSequence` and the session will discover them automatically.
 
-## Terms of Use
+## License
 
-This plugin (with the exception of [Viewer](./viewer)) is source-available to invited members and is **NOT** open-source. You may not redistribute the source code or its binaries without explicit permission from the author. For more information, please contact t7ru directly.
+[MIT](./LICENSE)
